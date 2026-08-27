@@ -11,7 +11,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: "How do I fix mixed date formats in a spreadsheet?",
-    a: "Parse each cell with common tokens and Excel serial numbers, then write one output format (YYYY-MM-DD, DD/MM/YYYY, or MM/DD/YYYY). That is the Standardize dates preset.",
+    a: "Parse each cell from the column’s own samples (day-first vs month-first), plus Excel serials, then write one output format. Default is YYYY-MM-DD. Ambiguous values like 03/04/2022 are left alone unless the rest of the column makes the order obvious.",
   },
   {
     q: "Can I clean Excel XLSX in a browser?",
@@ -27,7 +27,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: "How do I standardize phone numbers in a CSV?",
-    a: "Keep digits, preserve a leading +, and format 10-digit US numbers as (555) 123-4567 or 555-123-4567.",
+    a: "Infer the country from + / 00 prefixes in the column, then write international form such as +91 98765 43210. US-style (555) 123-4567 is an optional preset, never the auto-fix.",
   },
   {
     q: "What is spreadsheet data cleaning?",
@@ -43,7 +43,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: "Does CleanMySheet work in India?",
-    a: "Yes. The site is CleanMySheet.in. Processing is in the browser, so data residency stays on the user’s machine. The UI is English.",
+    a: "Yes. The site is CleanMySheet.in. Processing is in the browser, so data residency stays on the user’s machine. Phones, dates, and rupee amounts are inferred from the file (for example +91 and ₹1,23,456.78), not assumed to be US format. The UI is English.",
   },
   {
     q: "How many rows can I export for free?",

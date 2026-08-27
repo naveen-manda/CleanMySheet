@@ -31,3 +31,6 @@ id,name,email,phone,amount,signup_date,city,status
 1030,Mark Twain,mark.twain@example.com,000,none,yesterday,Nowhere,#N/A
 1031,Yuki Tanaka,yuki.tanaka@example.com,+81 90 1234 5678,¥1200,2021-02-28,Tokyo,active
 1032,Samir Ali,samir.ali@example.com,(510) 555-0180,"$1.50",28 Feb 2021,Union City,inactive
+1033,Ananya Iyer,ananya.iyer@example.in,+91 98765 43210,"₹1,23,456.78",14/03/2022,Bengaluru,active
+1034,Vikram Mehta,vikram.mehta@example.in,9876543210,"Rs. 12,34,567.90",15/03/2022,Mumbai,active
+1035,Claire Dubois,claire.dubois@example.fr,+33 6 12 34 56 78,"1.234,56",16/03/2022,Paris,active

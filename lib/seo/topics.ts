@@ -62,11 +62,11 @@ export const TOPICS: SeoTopic[] = [
     sections: [
       {
         heading: "Excel serial dates",
-        body: "Excel often stores 44927 instead of a calendar date. CleanMySheet detects serials in date columns and writes ISO dates (YYYY-MM-DD) or UK/US formats from the catalog.",
+        body: "Excel often stores 44927 instead of a calendar date. CleanMySheet detects serials in date columns and writes ISO dates (YYYY-MM-DD) or DD/MM and MM/DD output from the catalog.",
       },
       {
         heading: "Accounting negatives",
-        body: "Finance exports use (1,234.00) for negatives. The Clean Numbers preset turns that into -1234 and strips currency symbols.",
+        body: "Finance exports use (1,234.00) for negatives. The Clean numbers preset turns that into -1234 and strips ₹, Rs, $, €, and similar symbols.",
       },
     ],
     related: ["clean-csv-online", "standardize-dates", "clean-finance-spreadsheet", "european-number-format"],
@@ -128,20 +128,20 @@ export const TOPICS: SeoTopic[] = [
     title: "Standardize Dates in CSV and Excel",
     h1: "Standardize mixed date formats in a spreadsheet",
     description:
-      "Convert 03/14/22, March 14 2022, and Excel serials to YYYY-MM-DD, DD/MM/YYYY, or MM/DD/YYYY. Runs in the browser.",
+      "Convert 14/03/2022, March 14 2022, and Excel serials to YYYY-MM-DD, DD/MM/YYYY, or MM/DD/YYYY. Runs in the browser.",
     keywords: ["standardize dates excel", "fix date format csv", "excel serial date", "convert dates to iso"],
     answer:
-      "CleanMySheet parses common date tokens, Excel serial numbers, and ambiguous slash dates (day>12 treated as DD/MM). Output defaults to YYYY-MM-DD; catalog presets switch to UK or US formats.",
+      "CleanMySheet infers day-first vs month-first from unambiguous samples in the column (14/03 must be DMY; 03/14 must be MDY). Output defaults to YYYY-MM-DD. Catalog presets write DD/MM/YYYY or MM/DD/YYYY. Ambiguous 03/04/2022 is left unchanged if the column does not reveal the order.",
     steps: [
       "Upload the file",
       "Search “dates” or apply Standardize dates",
-      "Use US to UK date format if you need DD/MM/YYYY",
+      "Use Dates as DD/MM/YYYY if you need that output",
       "Hover changed cells to see the conversion reason",
     ],
     sections: [
       {
         heading: "Ambiguous 03/04/22",
-        body: "If the first number is greater than 12, it is treated as a day. Otherwise the default is US month-first, matching most CRM exports. Pick the UK preset when your team is day-first.",
+        body: "If one part is greater than 12, that side is the day. If every sample is 03/04-style, we do not guess month vs day—we leave those cells as they are rather than assuming US month-first.",
       },
     ],
     related: ["clean-excel-file", "clean-finance-spreadsheet", "clean-csv-online"],
@@ -174,13 +174,13 @@ export const TOPICS: SeoTopic[] = [
     title: "Format Phone Numbers in a Spreadsheet",
     h1: "Format phone numbers in CSV or Excel",
     description:
-      "Normalize phones to (555) 123-4567 or 555-123-4567. International numbers that start with + keep the plus and digits.",
+      "Normalize phones to +91 98765 43210 international form. Optional US parens/dashed presets stay in the catalog.",
     keywords: ["format phone numbers excel", "normalize phone csv", "clean mobile numbers spreadsheet"],
     answer:
-      "CleanMySheet strips non-digits, keeps a leading +, and can format 10-digit US numbers as (555) 123-4567 or 555-123-4567. Apply Format phone numbers from the catalog. Columns are detected by header (phone, mobile, cell) or sample values.",
+      "CleanMySheet uses the + / 00 country codes already in the column to format the rest. Default output is international (e.g. +91 98765 43210 or +1 415 555 0100). 10-digit Indian mobiles are not rewritten as US (555) numbers. Apply Format phone numbers from the catalog. Columns are detected by header (phone, mobile, cell, WhatsApp) or sample values. Aadhaar / PAN / SSN columns are skipped.",
     steps: [
       "Upload the contact file",
-      "Search “phone” and pick parens or dashed",
+      "Search “phone” and apply Format phone numbers",
       "Review Diff view",
       "Export",
     ],
@@ -276,7 +276,7 @@ export const TOPICS: SeoTopic[] = [
       "CRM Cleanup preset: trim, unify empties, split names, format phones and emails, remove exact duplicates — in the browser.",
     keywords: ["CRM contact cleanup", "clean hubspot export", "dedupe salesforce csv", "clean leads spreadsheet"],
     answer:
-      "The CRM Cleanup bundle is a named recipe: trim, unify empties, split names, format phones to (555) 123-4567, lowercase emails, then exact dedup. Lock ID columns. Replay next month with a .cleanmysheet.json recipe.",
+      "The CRM Cleanup bundle is a named recipe: trim, unify empties, split names, format phones to international form (+91 98765 43210), lowercase emails, then exact dedup. Lock ID columns. Replay next month with a .cleanmysheet.json recipe.",
     steps: [
       "Export contacts from your CRM as CSV/XLSX",
       "Drop the file on CleanMySheet",
@@ -300,7 +300,7 @@ export const TOPICS: SeoTopic[] = [
       "Convert accounting negatives, strip currency symbols, standardize dates. Finance preset runs locally.",
     keywords: ["clean quickbooks export", "accounting negative parentheses", "finance csv cleaner"],
     answer:
-      "The Financial statements preset trims, unifies empties, converts text to numbers (including ($1,234) → -1234), and standardizes dates to ISO. European number format is a separate preset for 1.234,56.",
+      "The Financial statements preset trims, unifies empties, converts text to numbers (including ($1,234) → -1234 and ₹1,23,456.78), and standardizes dates to ISO. Clean numbers auto-detects grouping; European number format remains an override for 1.234,56.",
     steps: ["Drop the ledger export", "Apply Financial statements", "Lock account-code columns if needed", "Export"],
     sections: [
       {
@@ -317,12 +317,12 @@ export const TOPICS: SeoTopic[] = [
     description: "Parse 1.234,56 and 12,50 into real numbers for analysis. In-browser, reversible.",
     keywords: ["european number format csv", "convert comma decimal excel", "1.234,56 to number"],
     answer:
-      "The European number format preset treats dot as thousands and comma as decimal. Accounting parentheses still mean negative. Use Clean numbers for US-style 1,234.56.",
+      "The European number format preset treats dot as thousands and comma as decimal. Accounting parentheses still mean negative. Clean numbers auto-detects Indian 1,23,456.78, EU 1.234,56, and US 1,234.56, and strips ₹ / Rs / INR as well as $ € £ ¥.",
     steps: ["Upload", "Search “europe” or European number format", "Confirm Diff", "Export"],
     sections: [
       {
-        heading: "Do not mix locales in one step",
-        body: "If one column is US and another is EU, apply the matching preset only after locking the other column (column picker comes later; for now split files or lock).",
+        heading: "Auto-detect vs override",
+        body: "Clean numbers infers Indian, EU, or US grouping from the column. Use European number format when you want to force 1.234,56 parsing.",
       },
     ],
     related: ["clean-finance-spreadsheet", "standardize-dates"],

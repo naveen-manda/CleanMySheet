@@ -8,6 +8,9 @@ import {
   extractEmailDomain,
   formatDate,
   formatPhone,
+  inferDateOrder,
+  inferNumberLocale,
+  inferPhoneHint,
   isAddressHeader,
   isEmailHeader,
   isFirstNameHeader,
@@ -16,6 +19,7 @@ import {
   isLastNameHeader,
   isLikertHeader,
   isNameHeader,
+  isNationalIdHeader,
   isPadHeader,
   isPhoneHeader,
   isSkuHeader,
@@ -120,8 +124,13 @@ function applyEmpty(ctx: Ctx) {
   applyEach(ctx, unlocked(ctx), "emptyUnify", "Unified empty value", unifyEmptyCell);
 }
 
+function numberLocaleParam(params: Record<string, unknown>): "us" | "eu" | "in" | "auto" {
+  if (params.locale === "eu" || params.locale === "in" || params.locale === "us") return params.locale;
+  return "auto";
+}
+
 function applyNumbers(ctx: Ctx, params: Record<string, unknown>) {
-  const locale = params.locale === "eu" ? "eu" : "us";
+  const locale = numberLocaleParam(params);
   const cols = paramColumns(ctx, params) ?? columnsOfType(ctx, ["number", "currency"]);
   const target =
     cols.length > 0
@@ -133,10 +142,12 @@ function applyNumbers(ctx: Ctx, params: Record<string, unknown>) {
           })
         );
   for (const col of target) {
+    const hint =
+      locale === "auto" ? inferNumberLocale(ctx.grid.rows.map((r) => r.values[col.id])) : locale;
     for (const row of ctx.grid.rows) {
       const before = row.values[col.id];
       if (typeof before === "number" || isBlank(before)) continue;
-      const n = parseNumber(before, locale);
+      const n = parseNumber(before, locale, hint);
       if (n === null) continue;
       row.values[col.id] = n;
       record(ctx, row.id, col.id, before, n, "Converted text to number", "textToNumber");
@@ -158,10 +169,11 @@ function applyDates(ctx: Ctx, params: Record<string, unknown>) {
           return hits >= 3;
         });
   for (const col of target) {
+    const order = inferDateOrder(ctx.grid.rows.map((r) => r.values[col.id]));
     for (const row of ctx.grid.rows) {
       const before = row.values[col.id];
       if (isBlank(before)) continue;
-      const formatted = formatDate(before, fmt);
+      const formatted = formatDate(before, fmt, order);
       if (!formatted || formatted === cellToString(before)) continue;
       row.values[col.id] = formatted;
       record(ctx, row.id, col.id, before, formatted, `Standardized date → ${formatted}`, "dates");
@@ -302,17 +314,19 @@ function applyMerge(ctx: Ctx, params: Record<string, unknown>) {
 }
 
 function applyPhone(ctx: Ctx, params: Record<string, unknown>) {
-  const style = (params.style as "digits" | "dashed" | "parens") ?? "digits";
+  const style = (params.style as "international" | "digits" | "dashed" | "parens") ?? "international";
   const cols = paramColumns(ctx, params) ?? columnsOfType(ctx, ["phone"], isPhoneHeader);
-  const target =
+  const target = (
     cols.length > 0
       ? cols
-      : unlocked(ctx).filter((c) => ctx.grid.rows.slice(0, 20).some((r) => looksLikePhone(r.values[c.id])));
+      : unlocked(ctx).filter((c) => ctx.grid.rows.slice(0, 20).some((r) => looksLikePhone(r.values[c.id])))
+  ).filter((c) => !isNationalIdHeader(c.name) && !isIdHeader(c.name));
   for (const col of target) {
+    const hint = inferPhoneHint(ctx.grid.rows.map((r) => r.values[col.id]));
     for (const row of ctx.grid.rows) {
       const before = row.values[col.id];
       if (isBlank(before)) continue;
-      const after = formatPhone(before, style);
+      const after = formatPhone(before, style, hint);
       if (!after || after === cellToString(before)) continue;
       row.values[col.id] = after;
       record(ctx, row.id, col.id, before, after, "Formatted phone number", "phone");

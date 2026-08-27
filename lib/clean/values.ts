@@ -1,19 +1,17 @@
 import { parse, isValid, format } from "date-fns";
+import parsePhoneNumberFromString, { type CountryCode } from "libphonenumber-js/max";
 import { EMPTY_UNIFIERS } from "@/lib/constants";
 import { cellToString, isBlank } from "@/lib/grid";
 import type { CellValue } from "@/lib/types";
 
+export type DateOrder = "dmy" | "mdy" | "ambiguous";
+export type NumberLocale = "us" | "eu" | "in" | "auto";
+export type PhoneStyle = "international" | "digits" | "dashed" | "parens";
+export type PhoneHint = { defaultCountry?: CountryCode; candidates: CountryCode[] };
+
 const DATE_FORMATS = [
   "yyyy-MM-dd",
   "yyyy/MM/dd",
-  "MM/dd/yyyy",
-  "M/d/yyyy",
-  "MM/dd/yy",
-  "M/d/yy",
-  "dd/MM/yyyy",
-  "d/M/yyyy",
-  "dd-MM-yyyy",
-  "dd.MM.yyyy",
   "MMMM d yyyy",
   "MMMM d, yyyy",
   "MMM d yyyy",
@@ -21,7 +19,15 @@ const DATE_FORMATS = [
   "MMM dd yyyy",
   "d MMMM yyyy",
   "d MMM yyyy",
+  "dd MMM yyyy",
 ];
+
+const SLASH_DATE = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$/;
+const CURRENCY_SYMBOLS = /[$€£¥₹]/g;
+const CURRENCY_WORDS = /\bRs\.?\s*|\bINR\b|\bUSD\b|\bEUR\b|\bGBP\b|\bJPY\b/gi;
+const INDIAN_GROUPING = /\d{1,2},\d{2},\d{3}/;
+const NANP_FORMAT = /^(?:\+?1[\s.-]*)?(?:\(?\d{3}\)?[\s.-]+\d{3}[\s.-]+\d{4})$/;
+const AADHAAR_BARE = /^\d{4}[\s-]?\d{4}[\s-]?\d{4}$/;
 
 export function excelSerialToDate(serial: number): Date | null {
   if (!Number.isFinite(serial) || serial < 20000 || serial > 80000) return null;
@@ -30,7 +36,45 @@ export function excelSerialToDate(serial: number): Date | null {
   return isValid(d) ? d : null;
 }
 
-export function parseDate(value: CellValue | Date): Date | null {
+export function inferDateOrder(values: Iterable<CellValue>): DateOrder {
+  let dmy = 0;
+  let mdy = 0;
+  for (const value of values) {
+    const s = cellToString(value).trim();
+    const slash = s.match(SLASH_DATE);
+    if (!slash) continue;
+    const a = Number(slash[1]);
+    const b = Number(slash[2]);
+    if (a > 12 && b >= 1 && b <= 12) dmy += 1;
+    else if (b > 12 && a >= 1 && a <= 12) mdy += 1;
+  }
+  if (dmy > mdy) return "dmy";
+  if (mdy > dmy) return "mdy";
+  return "ambiguous";
+}
+
+function parseSlashDate(s: string, order: DateOrder): Date | null {
+  const slash = s.match(SLASH_DATE);
+  if (!slash) return null;
+  const a = Number(slash[1]);
+  const b = Number(slash[2]);
+  const year = slash[3];
+  const yfmt = year.length === 2 ? "yy" : "yyyy";
+  const normalized = `${slash[1]}/${slash[2]}/${year}`;
+  const parseWith = (pattern: "dmy" | "mdy") => {
+    const fmt = pattern === "dmy" ? `d/M/${yfmt}` : `M/d/${yfmt}`;
+    const parsed = parse(normalized, fmt, new Date());
+    return isValid(parsed) ? parsed : null;
+  };
+  if (a > 12 && b >= 1 && b <= 12) return parseWith("dmy");
+  if (b > 12 && a >= 1 && a <= 12) return parseWith("mdy");
+  if (a > 12 || b > 12) return null;
+  if (order === "dmy") return parseWith("dmy");
+  if (order === "mdy") return parseWith("mdy");
+  return null;
+}
+
+export function parseDate(value: CellValue | Date, order: DateOrder = "ambiguous"): Date | null {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value;
   }
@@ -49,22 +93,7 @@ export function parseDate(value: CellValue | Date): Date | null {
   const iso = parse(s.slice(0, 10), "yyyy-MM-dd", new Date());
   if (/^\d{4}-\d{2}-\d{2}/.test(s) && isValid(iso)) return iso;
 
-  const slash = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
-  if (slash) {
-    const a = Number(slash[1]);
-    const b = Number(slash[2]);
-    if (a > 12 && b <= 12) {
-      const parsed = parse(s, slash[3].length === 2 ? "dd/MM/yy" : "dd/MM/yyyy", new Date());
-      if (isValid(parsed)) return parsed;
-    } else {
-      const parsed = parse(
-        s,
-        slash[3].length === 2 ? "MM/dd/yy" : "MM/dd/yyyy",
-        new Date()
-      );
-      if (isValid(parsed)) return parsed;
-    }
-  }
+  if (SLASH_DATE.test(s)) return parseSlashDate(s, order);
 
   for (const fmt of DATE_FORMATS) {
     const parsed = parse(s, fmt, new Date());
@@ -76,19 +105,24 @@ export function parseDate(value: CellValue | Date): Date | null {
   return null;
 }
 
-export function looksLikeDate(value: CellValue): boolean {
-  return parseDate(value) !== null;
+export function looksLikeDate(value: CellValue, order: DateOrder = "ambiguous"): boolean {
+  if (parseDate(value, order) !== null) return true;
+  return SLASH_DATE.test(cellToString(value).trim());
 }
 
-export function formatDate(value: CellValue | Date, outputFormat: string): string | null {
-  const d = parseDate(value);
+export function formatDate(
+  value: CellValue | Date,
+  outputFormat: string,
+  order: DateOrder = "ambiguous"
+): string | null {
+  const d = parseDate(value, order);
   if (!d) return null;
   return format(d, outputFormat);
 }
 
 export function looksLikeCurrency(value: CellValue): boolean {
   const s = cellToString(value);
-  return /[$€£¥]/.test(s) || /^\(.*\)$/.test(s.trim());
+  return /[$€£¥₹]/.test(s) || /\bRs\.?|\bINR\b/i.test(s) || /^\(.*\)$/.test(s.trim());
 }
 
 export function normalizeEmpty(value: CellValue): CellValue {
@@ -108,7 +142,65 @@ export function unifyEmptyCell(value: CellValue): CellValue {
   return normalizeEmpty(typeof value === "string" ? value : value);
 }
 
-export function parseNumber(value: CellValue, locale: "us" | "eu" = "us"): number | null {
+function stripCurrencyNoise(s: string): string {
+  return s.replace(CURRENCY_SYMBOLS, "").replace(CURRENCY_WORDS, "").replace(/\s+/g, "");
+}
+
+function detectNumberLocaleFromString(s: string): "us" | "eu" | "in" | null {
+  const t = stripCurrencyNoise(s);
+  if (INDIAN_GROUPING.test(t)) return "in";
+  const lastComma = t.lastIndexOf(",");
+  const lastDot = t.lastIndexOf(".");
+  if (lastComma >= 0 && lastDot >= 0) return lastComma > lastDot ? "eu" : "us";
+  if (lastComma >= 0) {
+    const after = t.length - lastComma - 1;
+    if (after === 3) return "us";
+    if (after > 0 && after <= 2) return "eu";
+  }
+  if (lastDot >= 0 && lastComma < 0) {
+    const parts = t.split(".");
+    if (parts.length > 2) return "eu";
+  }
+  return null;
+}
+
+export function inferNumberLocale(values: Iterable<CellValue>): "us" | "eu" | "in" {
+  let inVotes = 0;
+  let euVotes = 0;
+  let usVotes = 0;
+  for (const value of values) {
+    if (typeof value === "number" || isBlank(value)) continue;
+    const detected = detectNumberLocaleFromString(cellToString(value).trim());
+    if (detected === "in") inVotes += 1;
+    else if (detected === "eu") euVotes += 1;
+    else if (detected === "us") usVotes += 1;
+  }
+  if (inVotes === 0 && euVotes === 0 && usVotes === 0) return "us";
+  if (inVotes >= euVotes && inVotes >= usVotes) return "in";
+  if (euVotes > usVotes) return "eu";
+  return "us";
+}
+
+function parseNumberWithLocale(s: string, locale: "us" | "eu" | "in"): number | null {
+  let t = stripCurrencyNoise(s);
+  if (locale === "eu") {
+    if (t.includes(",") && t.includes(".")) t = t.replace(/\./g, "").replace(",", ".");
+    else if (t.includes(",")) t = t.replace(",", ".");
+    else if ((t.match(/\./g) ?? []).length > 1) t = t.replace(/\./g, "");
+    else if (/^-?\d+\.\d{3}$/.test(t)) t = t.replace(".", "");
+  } else {
+    t = t.replace(/,/g, "");
+  }
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function parseNumber(
+  value: CellValue,
+  locale: NumberLocale = "auto",
+  hint: "us" | "eu" | "in" = "us"
+): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "boolean" || value === null) return null;
   let s = cellToString(value).trim();
@@ -120,38 +212,129 @@ export function parseNumber(value: CellValue, locale: "us" | "eu" = "us"): numbe
   const parenNeg = /^\(.*\)$/.test(s);
   if (parenNeg) s = s.slice(1, -1);
 
-  if (locale === "eu") {
-    s = s.replace(/[$€£¥\s]/g, "");
-    if (s.includes(",") && s.includes(".")) {
-      s = s.replace(/\./g, "").replace(",", ".");
-    } else if (s.includes(",")) {
-      s = s.replace(",", ".");
-    }
-  } else {
-    s = s.replace(/[$€£¥,\s]/g, "");
-  }
-  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
-  let n = Number(s);
-  if (!Number.isFinite(n)) return null;
+  const resolved =
+    locale === "auto" ? (detectNumberLocaleFromString(s) ?? hint) : locale;
+  let n = parseNumberWithLocale(s, resolved);
+  if (n === null) return null;
   if (parenNeg) n = -n;
   if (pct) n = n / 100;
   return n;
 }
 
-export function formatPhone(value: CellValue, style: "digits" | "dashed" | "parens" = "digits"): string | null {
+function uniqueCountries(codes: Array<CountryCode | undefined>): CountryCode[] {
+  const seen = new Set<CountryCode>();
+  const out: CountryCode[] = [];
+  for (const code of codes) {
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    out.push(code);
+  }
+  return out;
+}
+
+function parseInternationalPhone(raw: string) {
+  const intl = raw.trim().replace(/^00[\s-]*/, "+");
+  if (!intl.startsWith("+")) return undefined;
+  const parsed = parsePhoneNumberFromString(intl);
+  return parsed?.isPossible() ? parsed : undefined;
+}
+
+function parsePhoneValue(raw: string, hint?: PhoneHint) {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  const international = parseInternationalPhone(trimmed);
+  if (international) return international;
+
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("1")) {
+    const parsed = parsePhoneNumberFromString(`+${digits}`);
+    if (parsed?.isPossible()) return parsed;
+  }
+
+  if (NANP_FORMAT.test(trimmed)) {
+    const parsed =
+      parsePhoneNumberFromString(trimmed, "US") ?? parsePhoneNumberFromString(trimmed, "CA");
+    if (parsed?.isPossible()) return parsed;
+  }
+
+  const bareNational = !/^(?:\+|00)/.test(trimmed) && !NANP_FORMAT.test(trimmed);
+  const countries = uniqueCountries([hint?.defaultCountry, ...(hint?.candidates ?? [])]).filter(
+    (country) => {
+      if (!bareNational) return true;
+      if (country === "US" || country === "CA") return hint?.defaultCountry === country;
+      return true;
+    }
+  );
+  const hits = [];
+  for (const country of countries) {
+    const parsed = parsePhoneNumberFromString(trimmed, country);
+    if (parsed?.isPossible()) hits.push(parsed);
+  }
+  const valid = hits.filter((p) => p.isValid());
+  if (valid.length === 1) return valid[0];
+  if (hits.length === 1) return hits[0];
+  return undefined;
+}
+
+export function inferPhoneHint(values: Iterable<CellValue>): PhoneHint {
+  const votes = new Map<CountryCode, number>();
+  for (const value of values) {
+    const raw = cellToString(value).trim();
+    if (!raw) continue;
+    const fromPlus = parseInternationalPhone(raw);
+    if (fromPlus?.country) votes.set(fromPlus.country, (votes.get(fromPlus.country) ?? 0) + 1);
+  }
+  const candidates = [...votes.keys()];
+  let defaultCountry: CountryCode | undefined;
+  let best = 0;
+  let second = 0;
+  for (const n of votes.values()) {
+    if (n > best) {
+      second = best;
+      best = n;
+    } else if (n > second) {
+      second = n;
+    }
+  }
+  if (best > second) {
+    for (const [country, n] of votes) {
+      if (n === best) defaultCountry = country;
+    }
+  }
+  return { defaultCountry, candidates };
+}
+
+function formatParsedPhone(
+  parsed: NonNullable<ReturnType<typeof parsePhoneNumberFromString>>,
+  style: PhoneStyle
+): string {
+  if (style === "digits") return parsed.number;
+  if ((style === "parens" || style === "dashed") && (parsed.country === "US" || parsed.country === "CA")) {
+    const n = parsed.nationalNumber;
+    if (n.length === 10) {
+      return style === "parens"
+        ? `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}`
+        : `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}`;
+    }
+  }
+  return parsed.formatInternational();
+}
+
+export function formatPhone(
+  value: CellValue,
+  style: PhoneStyle = "international",
+  hint?: PhoneHint
+): string | null {
   const raw = cellToString(value).trim();
   if (!raw) return null;
-  const plus = raw.startsWith("+");
+  const parsed = parsePhoneValue(raw, hint);
+  if (parsed) return formatParsedPhone(parsed, style);
+
+  const plus = /^(?:\+|00)/.test(raw);
   const digits = raw.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return null;
   if (plus) return `+${digits}`;
-  const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
-  if (style === "parens" && last10.length === 10) {
-    return `(${last10.slice(0, 3)}) ${last10.slice(3, 6)}-${last10.slice(6)}`;
-  }
-  if (style === "dashed" && last10.length === 10) {
-    return `${last10.slice(0, 3)}-${last10.slice(3, 6)}-${last10.slice(6)}`;
-  }
   return digits;
 }
 
@@ -258,8 +441,14 @@ export function isYesNoHeader(name: string): boolean {
   return /^(yes|y\/n|active|opt[_\s-]?in|consent|boolean)/i.test(name.trim()) || /yes.?no/i.test(name);
 }
 
+export function isNationalIdHeader(name: string): boolean {
+  return /aadhaar|aadhar|uidai|\buid\b|\bpan\b|ssn|sin|national[_\s-]?id|tax[_\s-]?id|\bnin\b|emirates[_\s-]?id/i.test(
+    name
+  );
+}
+
 export function isSsnHeader(name: string): boolean {
-  return /ssn|sin|national[_\s-]?id|tax[_\s-]?id/i.test(name);
+  return isNationalIdHeader(name);
 }
 
 export function isFirstNameHeader(name: string): boolean {
@@ -291,10 +480,11 @@ export function normalizePhone(value: CellValue): string | null {
 
 export function looksLikePhone(value: CellValue): boolean {
   const s = cellToString(value).trim();
-  if (!s) return false;
-  const digits = s.replace(/\D/g, "");
-  const ratio = digits.length / s.length;
-  return digits.length >= 7 && digits.length <= 15 && ratio >= 0.5 && !s.includes("@");
+  if (!s || s.includes("@")) return false;
+  if (AADHAAR_BARE.test(s) && !/^[+]/.test(s)) return false;
+  const parsed = parsePhoneValue(s);
+  if (parsed?.isPossible()) return true;
+  return Boolean(parseInternationalPhone(s)?.isPossible());
 }
 
 export function splitName(value: CellValue): { first: string; last: string } | null {
@@ -317,7 +507,11 @@ export function splitName(value: CellValue): { first: string; last: string } | n
 }
 
 export function looksLikeName(value: CellValue): boolean {
-  return splitName(value) !== null;
+  if (isBlank(value)) return false;
+  const s = cellToString(value).replace(/\s+/g, " ").trim();
+  if (!s) return false;
+  if (s.includes(",")) return splitName(value) !== null;
+  return s.split(" ").length >= 3 && splitName(value) !== null;
 }
 
 export function isIdHeader(name: string): boolean {
@@ -332,11 +526,14 @@ export function isNameHeader(name: string): boolean {
 }
 
 export function isEmailHeader(name: string): boolean {
-  return /e-?mail/i.test(name);
+  return /e-?mail|mail[_\s-]?id/i.test(name);
 }
 
 export function isPhoneHeader(name: string): boolean {
-  return /phone|mobile|cell/i.test(name);
+  if (isNationalIdHeader(name) || isNameHeader(name)) return false;
+  return /phone|mobile|cell|whatsapp|\bmob\b|\btel\b|^contact$|contact[_\s-]?(?:no|num|number)/i.test(
+    name
+  );
 }
 
 export function isDateHeader(name: string): boolean {
@@ -352,9 +549,16 @@ export function isPadHeader(name: string): boolean {
 }
 
 export function extractAreaCode(value: CellValue): string | null {
-  const digits = cellToString(value).replace(/\D/g, "");
-  if (digits.length < 10) return null;
-  return digits.slice(-10).slice(0, 3);
+  const parsed = parsePhoneValue(cellToString(value).trim());
+  if (parsed && (parsed.country === "US" || parsed.country === "CA") && parsed.nationalNumber.length === 10) {
+    return parsed.nationalNumber.slice(0, 3);
+  }
+  const raw = cellToString(value).trim();
+  if (!NANP_FORMAT.test(raw)) return null;
+  const digits = raw.replace(/\D/g, "");
+  const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+  if (last10.length !== 10) return null;
+  return last10.slice(0, 3);
 }
 
 export function padZeros(value: CellValue, width: number): CellValue {

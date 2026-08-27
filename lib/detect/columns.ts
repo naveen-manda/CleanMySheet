@@ -4,10 +4,12 @@ import {
 } from "@/lib/constants";
 import { cellToString, cloneGrid, isBlank } from "@/lib/grid";
 import {
+  isAddressHeader,
   isDateHeader,
   isEmailHeader,
   isIdHeader,
   isNameHeader,
+  isNationalIdHeader,
   isPhoneHeader,
   looksLikeCurrency,
   looksLikeDate,
@@ -15,6 +17,7 @@ import {
   looksLikeName,
   looksLikePhone,
   parseNumber,
+  splitAddress,
   splitName,
   trimCell,
 } from "@/lib/clean/values";
@@ -56,7 +59,7 @@ function classifyColumn(grid: Grid, columnId: string, header: string): ColumnDet
 
   for (const s of samples) {
     if (looksLikeEmail(s)) counts.email += 1;
-    else if (looksLikePhone(s)) counts.phone += 1;
+    else if (!isNationalIdHeader(header) && looksLikePhone(s)) counts.phone += 1;
     else if (looksLikeDate(s)) counts.date += 1;
     else if (looksLikeCurrency(s) && parseNumber(s) !== null) counts.currency += 1;
     else if (parseNumber(s) !== null) counts.number += 1;
@@ -68,6 +71,7 @@ function classifyColumn(grid: Grid, columnId: string, header: string): ColumnDet
   if (isPhoneHeader(header)) counts.phone += Math.ceil(nonEmpty * 0.3);
   if (isDateHeader(header)) counts.date += Math.ceil(nonEmpty * 0.3);
   if (isNameHeader(header)) counts.name += Math.ceil(nonEmpty * 0.3);
+  if (isNationalIdHeader(header)) counts.phone = 0;
 
   let type: ColumnKind = "text";
   let best = counts.text;
@@ -97,6 +101,8 @@ export function scanGrid(grid: Grid): ScanResult {
   let phoneCount = 0;
   let emailCount = 0;
 
+  let addressCount = 0;
+
   const colType = new Map(columns.map((c) => [c.columnId, c]));
 
   for (const col of grid.columns) {
@@ -111,6 +117,7 @@ export function scanGrid(grid: Grid): ScanResult {
       if (isNameHeader(col.name) && splitName(v)) nameCount += 1;
       if (kind?.type === "phone" && looksLikePhone(v)) phoneCount += 1;
       if (kind?.type === "email" && looksLikeEmail(v)) emailCount += 1;
+      if (isAddressHeader(col.name) && splitAddress(v)) addressCount += 1;
     }
   }
 
@@ -132,8 +139,17 @@ export function scanGrid(grid: Grid): ScanResult {
   if (dateCount) issues.push({ id: "dates", type: "dates", presetId: "standardize-dates", count: dateCount, label: "dates in mixed formats" });
   if (numberCount) issues.push({ id: "numbers", type: "textToNumber", presetId: "clean-numbers", count: numberCount, label: "numeric values stored as text" });
   if (nameCount) issues.push({ id: "names", type: "splitNames", presetId: "split-names", count: nameCount, label: "names that can be split" });
-  if (phoneCount) issues.push({ id: "phone", type: "phone", presetId: "phone-parens", count: phoneCount, label: "phone numbers to standardize" });
+  if (phoneCount) issues.push({ id: "phone", type: "phone", presetId: "phone-international", count: phoneCount, label: "phone numbers to standardize" });
   if (emailCount) issues.push({ id: "email", type: "email", presetId: "format-emails", count: emailCount, label: "emails to normalize" });
+  if (addressCount >= Math.max(3, grid.rows.length * 0.3)) {
+    issues.push({
+      id: "address",
+      type: "splitAddress",
+      presetId: "split-address",
+      count: addressCount,
+      label: "US-style addresses that can be split",
+    });
+  }
   if (exact.length) issues.push({ id: "dupes", type: "dedupExact", presetId: "dedup-exact", count: exact.length, label: "exact duplicate rows" });
   if (fuzzy.length) issues.push({ id: "fuzzy", type: "dedupFuzzy", presetId: "dedup-fuzzy", count: fuzzy.length, label: "possible fuzzy duplicates" });
 

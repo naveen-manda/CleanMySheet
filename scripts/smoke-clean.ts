@@ -12,6 +12,7 @@ async function main() {
   const scan = scanGrid(grid);
   let recipe = recipeFromPresetIds(["crm"]);
   recipe = appendPreset(recipe, "standardize-dates");
+  recipe = appendPreset(recipe, "clean-numbers");
   const result = runPipeline({
     original: grid,
     steps: recipe,
@@ -35,6 +36,10 @@ async function main() {
   if ((result.stats.byOp.dedupExact ?? 0) < 1) throw new Error("expected exact dupes removed");
   if ((result.stats.byOp.splitNames ?? 0) < 1) throw new Error("expected names split");
   if ((result.stats.byOp.email ?? 0) < 1) throw new Error("expected emails normalized");
+  const phoneIssue = scan.issues.find((i) => i.id === "phone");
+  if (phoneIssue?.presetId !== "phone-international") {
+    throw new Error(`scan should recommend phone-international, got ${phoneIssue?.presetId}`);
+  }
 
   const fillGrid = makeGrid(
     ["month", "amount"],
@@ -106,7 +111,112 @@ async function main() {
   });
   if (long.grid.rows.length !== 2) throw new Error(`expected 2 unpivot rows got ${long.grid.rows.length}`);
 
-  console.log("fill-up, interpolate, area code, unpivot ok");
+  const indiaPhones = makeGrid(["phone"], [["+91 98765 43210"], ["9876543210"], ["0091 98765 43210"]]);
+  const indiaFmt = runPipeline({
+    original: indiaPhones,
+    steps: recipeFromPresetIds(["phone-international"]),
+    locks: [],
+    fuzzyAccepted: {},
+  });
+  const indiaCol = indiaPhones.columns[0].id;
+  for (const row of indiaFmt.grid.rows) {
+    const v = String(row.values[indiaCol]);
+    if (/\(\d{3}\)/.test(v) || v.includes("(987)")) {
+      throw new Error(`Indian mobile NANP-formatted: ${v}`);
+    }
+    if (!v.includes("91") || !v.includes("98765")) {
+      throw new Error(`expected international Indian mobile, got ${v}`);
+    }
+  }
+
+  const dmyDates = makeGrid(["signup_date"], [["14/03/2022"], ["15/03/2022"], ["03/04/2022"]]);
+  const dmy = runPipeline({
+    original: dmyDates,
+    steps: recipeFromPresetIds(["standardize-dates"]),
+    locks: [],
+    fuzzyAccepted: {},
+  });
+  const dCol = dmyDates.columns[0].id;
+  if (dmy.grid.rows[0].values[dCol] !== "2022-03-14") {
+    throw new Error(`expected 2022-03-14 got ${dmy.grid.rows[0].values[dCol]}`);
+  }
+  if (dmy.grid.rows[2].values[dCol] !== "2022-04-03") {
+    throw new Error(`expected DMY 03/04/2022 → 2022-04-03 got ${dmy.grid.rows[2].values[dCol]}`);
+  }
+
+  const ambDates = makeGrid(["d"], [["03/04/2022"], ["05/06/2021"]]);
+  const amb = runPipeline({
+    original: ambDates,
+    steps: recipeFromPresetIds(["standardize-dates"]),
+    locks: [],
+    fuzzyAccepted: {},
+  });
+  if (amb.grid.rows[0].values[ambDates.columns[0].id] !== "03/04/2022") {
+    throw new Error(`ambiguous date should stay, got ${amb.grid.rows[0].values[ambDates.columns[0].id]}`);
+  }
+
+  const inrGrid = makeGrid(["amount"], [["₹1,23,456.78"], ["Rs. 12,34,567.90"], ["1.234,56"]]);
+  const inr = runPipeline({
+    original: inrGrid,
+    steps: recipeFromPresetIds(["clean-numbers"]),
+    locks: [],
+    fuzzyAccepted: {},
+  });
+  const nCol = inrGrid.columns[0].id;
+  if (inr.grid.rows[0].values[nCol] !== 123456.78) {
+    throw new Error(`expected 123456.78 got ${inr.grid.rows[0].values[nCol]}`);
+  }
+  if (inr.grid.rows[1].values[nCol] !== 1234567.9) {
+    throw new Error(`expected 1234567.9 got ${inr.grid.rows[1].values[nCol]}`);
+  }
+  if (inr.grid.rows[2].values[nCol] !== 1234.56) {
+    throw new Error(`expected EU 1234.56 got ${inr.grid.rows[2].values[nCol]}`);
+  }
+
+  const aadhaar = makeGrid(["aadhaar"], [["2345 6789 0123"]]);
+  const aadhaarOut = runPipeline({
+    original: aadhaar,
+    steps: recipeFromPresetIds(["phone-international"]),
+    locks: [],
+    fuzzyAccepted: {},
+  });
+  if (aadhaarOut.grid.rows[0].values[aadhaar.columns[0].id] !== "2345 6789 0123") {
+    throw new Error("aadhaar column should not be formatted as a phone");
+  }
+
+  const phoneCol = result.grid.columns.find((c) => c.name.toLowerCase() === "phone");
+  const emailCol = result.grid.columns.find((c) => c.name.toLowerCase() === "email");
+  if (!phoneCol || !emailCol) throw new Error("expected phone and email columns on CRM sample");
+  const vikram = result.grid.rows.find((r) => String(r.values[emailCol.id]).includes("vikram.mehta"));
+  const ananya = result.grid.rows.find((r) => String(r.values[emailCol.id]).includes("ananya.iyer"));
+  if (!vikram || !ananya) throw new Error("expected India sample rows in cleaned CRM");
+  for (const row of [vikram, ananya]) {
+    const v = String(row.values[phoneCol.id]);
+    if (/\(\d{3}\)/.test(v) || v.includes("(987)")) {
+      throw new Error(`CRM Indian mobile NANP-formatted: ${v}`);
+    }
+    if (!v.includes("91")) throw new Error(`CRM Indian mobile missing country code: ${v}`);
+  }
+  const amountCol = result.grid.columns.find((c) => c.name.toLowerCase() === "amount");
+  if (!amountCol) throw new Error("expected amount column on CRM sample");
+  if (ananya.values[amountCol.id] !== 123456.78) {
+    throw new Error(`expected Ananya ₹ amount 123456.78 got ${ananya.values[amountCol.id]}`);
+  }
+  if (vikram.values[amountCol.id] !== 1234567.9) {
+    throw new Error(`expected Vikram Rs amount 1234567.9 got ${vikram.values[amountCol.id]}`);
+  }
+  const claireAmt = result.grid.rows.find((r) => String(r.values[emailCol.id]).includes("claire.dubois"));
+  if (!claireAmt) throw new Error("expected France sample row in cleaned CRM");
+  if (claireAmt.values[amountCol.id] !== 1234.56) {
+    throw new Error(`expected Claire EU amount 1234.56 got ${claireAmt.values[amountCol.id]}`);
+  }
+  const dateCol = result.grid.columns.find((c) => c.name.toLowerCase() === "signup_date");
+  if (!dateCol) throw new Error("expected signup_date column");
+  if (ananya.values[dateCol.id] !== "2022-03-14") {
+    throw new Error(`expected Ananya date 2022-03-14 got ${ananya.values[dateCol.id]}`);
+  }
+
+  console.log("fill-up, interpolate, area code, unpivot, worldwide phones/dates/numbers ok");
 }
 
 main().catch((e) => {
