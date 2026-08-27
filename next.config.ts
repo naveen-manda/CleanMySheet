@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  serverExternalPackages: ["xlsx"],
+  poweredByHeader: false,
+  compress: true,
 };
 
 export default nextConfig;

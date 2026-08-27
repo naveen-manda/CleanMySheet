@@ -1,0 +1,33 @@
+id,name,email,phone,amount,signup_date,city,status
+1001,"Smith, John", John.DOE@Example.com,(415) 555-0100,"$1,240.50",03/14/22,San Francisco,active
+1002,Jane Doe,jane@example.com,415-555-0101,"(2,100.00)",3-14-2022,Oakland,active
+1003,Jane Doe,jane@example.com,415-555-0101,"(2,100.00)",3-14-2022,Oakland,active
+1004,  Robert Chen  ,ROBERT.CHEN@Example.ORG,1 415 555 0199,N/A,March 14 2022,  Berkeley  ,ACTIVE
+1005,"Lee, Amy P.", amy.lee@example.net,415.555.0144,"$980",14/03/2022,San Jose, n/a
+1006,John Smithh,john.smithh@example.com,415-555-0100,1240.5,2022-03-14,San Francisco,active
+1007,Maria Gonzalez, maria.g@example.com ,(510)555-2211,"$3,400.00",03/14/22,Hayward,inactive
+1008,"  Patel, Ravi",ravi.patel@example.com,510-555-0091, — ,3/4/22,Fremont,active
+1009,Chen Wei,CHEN.WEI@example.com,+1 510 555 8822,"(450.00)",March 4 2022,Richmond,active
+1010,Olivia Brown,olivia.brown@example.com,925-555-1000,$88.20,44927,Concord,Active
+1011,Olivia Brown,olivia.brown@example.com,925-555-1000,$88.20,44927,Concord,Active
+1012,James  O'Neil ,james.oneil@example.com,9255551002,12%,04/01/2021,Walnut Creek, -
+1013,"Nguyen, Linh",linh.nguyen@example.com,(925) 555-4410,"1,980.00",1/15/23,San Ramon,active
+1014,David Kim,DAVID.KIM@Example.com,650-555-0188,NA,15 Jan 2023,Redwood City,pending
+1015,Sofia Rossi,sofia.rossi@example.com,6505550190,"$10,200.75",2023/01/15,Palo Alto,active
+1016,  Sofia  Rossi,sofia.rossi@example.com,650-555-0190,"$10,200.75",January 15 2023,Palo Alto,active
+1017,Chris  ,chris@not-an-email,555-12,abc,not-a-date,?,maybe
+1018,"Garcia, Elena M.",elena.garcia@example.com,(408) 555-7730,"(1,010.10)",07/04/22,San Jose,active
+1019,Tom Hughes,tom.hughes@example.com,408-555-7731,$0.00,July 4 2022,Sunnyvale,inactive
+1020,Aisha Khan,AISHA.KHAN@example.com,4085557732,  640 ,4 Jul 2022,  Santa Clara , ACTIVE
+1021,Ben  Wright,ben.wright@example.com,831-555-3001,"$2,222.22",12/12/12,Santa Cruz,active
+1022,Ben Wright,ben.wright@example.com,831-555-3001,"$2,222.22",12/12/2012,Santa Cruz,active
+1023,"Okafor, Ngozi",ngozi.okafor@example.com,+234 801 555 0199,50000,2022-11-01,Lagos,active
+1024,Peter Moore,peter.moore@example.com,(415) 555-6666,"$760",11/01/2022,Daly City,pending
+1025,Priya Shah, priya.shah@example.com ,4155556667,760,01-11-2022,Daly City,pending
+1026,Lucas Meyer,lucas.meyer@example.com,628-555-9000,"(99.99)",May 8 2024,San Francisco,active
+1027,Hannah Hill,hannah.hill@example.com,6285559001,$100,2024-05-08,San Francisco, n/a
+1028,  Hannah Hill  ,HANNAH.HILL@example.com,628-555-9001,100,08/05/2024,San Francisco,NA
+1029,"Kowalski, Anna",anna.k@example.com,415-555-4242,"$4,004.00",2/28/21,Alameda,active
+1030,Mark Twain,mark.twain@example.com,000,none,yesterday,Nowhere,#N/A
+1031,Yuki Tanaka,yuki.tanaka@example.com,+81 90 1234 5678,¥1200,2021-02-28,Tokyo,active
+1032,Samir Ali,samir.ali@example.com,(510) 555-0180,"$1.50",28 Feb 2021,Union City,inactive
