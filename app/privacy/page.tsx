@@ -36,9 +36,9 @@ export default function PrivacyPage() {
         </p>
         <h2 className="mt-8 text-lg font-medium">Waitlist emails</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          If you ask to be notified about Pro or sign-in, we collect only the email you type. We use
-          it to tell you when Google sign-in and Pro checkout are live. That signup is delivered to
-          our inbox (and may pass through an email relay). Spreadsheet files are not uploaded or
+          If you ask to be notified about Pro or sign-in, we collect only the email you type and
+          store it on our waitlist so we can tell you when Google sign-in and Pro checkout are live.
+          We may also forward that address to our inbox. Spreadsheet files are not uploaded or
           stored. You can ignore that mail if you no longer want updates.
         </p>
         <h2 className="mt-8 text-lg font-medium">Accounts and payments</h2>
@@ -50,7 +50,8 @@ export default function PrivacyPage() {
         <h2 className="mt-8 text-lg font-medium">Cookies and ads</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           You may see a first-party note about Pro. There is no third-party ad network. Theme
-          preference may be stored locally on your device.
+          preference may be stored locally on your device. Anonymous page views are counted with
+          Vercel Web Analytics (no cookies, and waitlist emails are not sent there).
         </p>
         <h2 className="mt-8 text-lg font-medium">Jurisdiction</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
