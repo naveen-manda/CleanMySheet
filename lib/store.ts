@@ -84,6 +84,7 @@ type SessionState = {
   user: UserInfo | null;
   plan: PlanId;
   authOpen: boolean;
+  waitlistSource: "signin" | "upgrade";
   upgradeOpen: boolean;
   fuzzyOpen: boolean;
 };
@@ -92,7 +93,7 @@ type SessionActions = {
   hydrateStrict: () => void;
   setView: (view: GridView) => void;
   setStrictMode: (value: boolean) => void;
-  setAuthOpen: (open: boolean) => void;
+  setAuthOpen: (open: boolean, source?: "signin" | "upgrade") => void;
   setUpgradeOpen: (open: boolean) => void;
   setFuzzyOpen: (open: boolean) => void;
   setUser: (user: UserInfo | null, plan: PlanId) => void;
@@ -139,6 +140,7 @@ const initial: SessionState = {
   user: null,
   plan: "free",
   authOpen: false,
+  waitlistSource: "signin",
   upgradeOpen: false,
   fuzzyOpen: false,
 };
@@ -242,7 +244,8 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
   },
 
   setView: (view) => set({ view }),
-  setAuthOpen: (authOpen) => set({ authOpen }),
+  setAuthOpen: (authOpen, source) =>
+    set({ authOpen, waitlistSource: source ?? (authOpen ? get().waitlistSource : "signin") }),
   setUpgradeOpen: (upgradeOpen) => set({ upgradeOpen }),
   setFuzzyOpen: (fuzzyOpen) => set({ fuzzyOpen }),
   setUser: (user, plan) => set({ user, plan }),
@@ -408,11 +411,6 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
   exportBundle: (kind) => {
     const s = get();
     if (!s.cleaned || !s.filename) return false;
-    const needsAuth = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL) && !s.user;
-    if (needsAuth) {
-      set({ authOpen: true });
-      return false;
-    }
     const overCap = s.cleaned.rows.length > FREE_EXPORT_ROW_CAP && s.plan !== "pro";
     if (overCap && kind === "csv") {
       set({ upgradeOpen: true });

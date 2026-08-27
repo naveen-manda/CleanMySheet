@@ -1,9 +1,13 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const size = { width: 32, height: 32 };
+export const size = { width: 64, height: 64 };
 export const contentType = "image/png";
 
-export default function Icon() {
+export default async function Icon() {
+  const buf = await readFile(join(process.cwd(), "public/brand/icon.png"));
+  const src = `data:image/png;base64,${buf.toString("base64")}`;
   return new ImageResponse(
     (
       <div
@@ -13,13 +17,9 @@ export default function Icon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#B8452A",
-          color: "#F6F0E8",
-          fontSize: 20,
-          fontWeight: 700,
         }}
       >
-        C
+        <img src={src} width={64} height={64} alt="" />
       </div>
     ),
     { ...size },

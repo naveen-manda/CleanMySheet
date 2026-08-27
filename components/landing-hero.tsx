@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { BrandIcon } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { FileDropzone } from "@/components/file-dropzone";
 import { useSession } from "@/lib/store";
@@ -23,6 +24,7 @@ export function LandingHero() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col items-center px-4 py-10 text-center sm:py-24">
+      <BrandIcon size={56} alt="" className="mb-4" />
       <p className="mb-3 text-xs font-medium uppercase tracking-[0.18em] text-primary">
         CSV & Excel cleaner
       </p>

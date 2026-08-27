@@ -4,7 +4,7 @@ import { TOPIC_SLUGS } from "@/lib/seo/topics";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date("2026-08-27");
-  const staticPaths = ["/", "/guides", "/faq", "/pricing", "/privacy", "/clean"];
+  const staticPaths = ["/", "/guides", "/faq", "/pricing", "/privacy", "/terms", "/clean"];
   return [
     ...staticPaths.map((path) => ({
       url: path === "/" ? SITE_URL : `${SITE_URL}${path}`,

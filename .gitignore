@@ -34,11 +34,14 @@ yarn-error.log*
 .env*
 !.env.example
 
+/test
+
+# local waitlist dump (dev only)
+/data/waitlist.json
+
 # vercel
 .vercel
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-
-/test

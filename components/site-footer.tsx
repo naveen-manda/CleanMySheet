@@ -1,6 +1,6 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand";
 import { TOPICS } from "@/lib/seo/topics";
-import { SITE_NAME } from "@/lib/seo/config";
 
 export function SiteFooter() {
   const clusters = [
@@ -12,14 +12,15 @@ export function SiteFooter() {
     { href: "/faq", label: "FAQ" },
     { href: "/pricing", label: "Pricing" },
     { href: "/privacy", label: "Privacy" },
+    { href: "/terms", label: "Terms" },
   ];
 
   return (
     <footer className="mt-auto border-t px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] text-sm">
       <div className="mx-auto flex max-w-5xl flex-col gap-6 sm:flex-row sm:justify-between">
         <div>
-          <p className="font-medium">{SITE_NAME}</p>
-          <p className="mt-1 max-w-sm text-muted-foreground">
+          <BrandLogo height={28} />
+          <p className="mt-2 max-w-sm text-muted-foreground">
             Private spreadsheet cleaner for CSV and Excel. Runs in your browser in India and worldwide.
           </p>
         </div>

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
+import { BrandLogo } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
@@ -27,11 +29,12 @@ export function SiteHeader({ compact = false }: { compact?: boolean }) {
 
   return (
     <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 pt-[env(safe-area-inset-top)] sm:h-14 sm:px-4">
-      <Link href="/" className="flex min-w-0 items-center gap-2 font-medium tracking-tight">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
-          C
-        </span>
-        <span className="truncate">CleanMySheet</span>
+      <Link href="/" className="flex min-w-0 items-center" aria-label="CleanMySheet home">
+        <BrandLogo
+          height={28}
+          priority
+          className="max-w-[min(100%,14rem)] sm:max-w-none"
+        />
       </Link>
       <nav className="flex items-center gap-1">
         {!compact && (
@@ -57,7 +60,9 @@ export function SiteHeader({ compact = false }: { compact?: boolean }) {
               </SheetTrigger>
               <SheetContent side="right" className="w-[min(100%,18rem)]">
                 <SheetHeader>
-                  <SheetTitle>CleanMySheet</SheetTitle>
+                  <SheetTitle className="text-left">
+                    <BrandLogo height={24} />
+                  </SheetTitle>
                 </SheetHeader>
                 <nav className="flex flex-col gap-1 px-4 pb-6">
                   {links.map((l) => (
@@ -74,12 +79,13 @@ export function SiteHeader({ compact = false }: { compact?: boolean }) {
             </Sheet>
           </>
         )}
+        <ThemeToggle />
         {user ? (
           <span className="hidden max-w-[140px] truncate px-2 text-xs text-muted-foreground sm:inline sm:max-w-[180px]">
             {user.email}
           </span>
         ) : (
-          <Button variant="outline" size="sm" className="h-9 sm:h-7" onClick={() => setAuthOpen(true)}>
+          <Button variant="outline" size="sm" className="h-9 sm:h-7" onClick={() => setAuthOpen(true, "signin")}>
             Sign in
           </Button>
         )}

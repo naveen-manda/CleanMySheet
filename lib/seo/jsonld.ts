@@ -9,7 +9,7 @@ export function organizationJsonLd() {
     "@type": "Organization",
     name: SITE_NAME,
     url: SITE_URL,
-    logo: `${SITE_URL}/icon`,
+    logo: `${SITE_URL}/brand/icon.svg`,
     description: SITE_DESCRIPTION,
     areaServed: ["IN", "US", "GB", "EU", "Worldwide"],
     sameAs: [] as string[],

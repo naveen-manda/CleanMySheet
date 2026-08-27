@@ -59,6 +59,6 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: "Do you store my spreadsheet on a server?",
-    a: "No file storage. Optional accounts are only for download gating and Pro recipes if you configure Supabase.",
+    a: "No. Files stay in your browser. If you join the Pro waitlist we store only the email you give us so we can notify you when sign-in and checkout are live.",
   },
 ];

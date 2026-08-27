@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { useDropzone } from "react-dropzone";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Upload } from "lucide-react";
+import { BrandIcon } from "@/components/brand";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/store";
 
@@ -55,7 +55,7 @@ export function FileDropzone({
     >
       <input {...getInputProps()} />
       <div className="flex flex-col items-center gap-2 text-center">
-        <Upload className="size-5 text-primary" />
+        <BrandIcon size={36} alt="" />
         <p className="text-sm font-medium">
           {isDragActive
             ? "Drop to parse in your browser"

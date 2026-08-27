@@ -16,8 +16,8 @@ ${SITE_DESCRIPTION}
 CleanMySheet is a client-side spreadsheet cleaner for CSV, XLS, and XLSX. Parsing and cleaning run in the browser. Strict mode is on by default, so column samples and rows are not sent to a server. Optional LLM column classification is opt-in.
 
 Product facts:
-- Free export cap: 500 rows (full-file preview is unlimited)
-- Pro: unlimited export, saved recipes (~$9/month)
+- Free export cap: 500 rows (full-file preview is unlimited). No account required.
+- Pro (~$9/month): waitlist — unlimited export and saved recipes when it launches next week
 - Replayable recipes: .cleanmysheet.json
 - Deterministic operations (trim, dates, phones, emails, name split, exact/fuzzy dedup). Not a chatbot rewrite of rows.
 - Domain: ${SITE_URL}
@@ -35,6 +35,7 @@ ${links}
 - [FAQ](${SITE_URL}/faq)
 - [Pricing](${SITE_URL}/pricing)
 - [Privacy](${SITE_URL}/privacy)
+- [Terms](${SITE_URL}/terms)
 - [RSS](${SITE_URL}/rss.xml)
 
 ## FAQ

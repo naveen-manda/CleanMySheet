@@ -11,7 +11,7 @@ import { SITE_NAME } from "@/lib/seo/config";
 
 export const metadata = pageMetadata({
   title: "Pricing",
-  description: `${SITE_NAME} is free to scan and preview any CSV or Excel file. Free export is ${FREE_EXPORT_ROW_CAP} rows. Pro is ${PRO_PRICE_LABEL} for unlimited export and saved recipes.`,
+  description: `${SITE_NAME} is free to scan and preview any CSV or Excel file. Free export is ${FREE_EXPORT_ROW_CAP} rows. Pro (${PRO_PRICE_LABEL}) for unlimited export is on the waitlist — we will email you when it is live.`,
   path: "/pricing",
   keywords: ["csv cleaner pricing", "excel cleaner free", "spreadsheet cleaning subscription"],
 });
@@ -31,7 +31,13 @@ export default function PricingPage() {
             name: `${SITE_NAME} plans`,
             itemListElement: [
               { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
-              { "@type": "Offer", name: "Pro", price: "9", priceCurrency: "USD" },
+              {
+                "@type": "Offer",
+                name: "Pro",
+                price: "9",
+                priceCurrency: "USD",
+                availability: "https://schema.org/PreOrder",
+              },
             ],
           },
         ]}
@@ -52,6 +58,7 @@ export default function PricingPage() {
         </div>
         <div className="rounded-xl border border-primary p-6">
           <h2 className="text-lg font-medium">Pro</h2>
+          <p className="mt-1 text-xs font-medium uppercase tracking-wide text-primary">Coming next week</p>
           <p className="mt-1 text-3xl font-semibold">
             {PRO_PRICE_LABEL.replace("/mo", "")}
             <span className="text-base font-normal text-muted-foreground">/mo</span>

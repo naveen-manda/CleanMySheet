@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" fill="#C54B33" role="img" aria-label="CleanMySheet">
+  <circle cx="6.5" cy="24.2" r="2.2"/>
+  <rect x="7.65" y="23.05" width="14.8" height="2.3" rx="1.15"/>
+  <circle cx="4.2" cy="35.6" r="2.2"/>
+  <rect x="5.35" y="34.45" width="17.2" height="2.3" rx="1.15"/>
+  <circle cx="7.8" cy="47" r="2.2"/>
+  <rect x="8.95" y="45.85" width="13.5" height="2.3" rx="1.15"/>
+  <circle cx="5.2" cy="58.2" r="2.2"/>
+  <rect x="6.35" y="57.05" width="16.2" height="2.3" rx="1.15"/>
+  <path fill-rule="evenodd" d="M31 12h20l12 12v33a7 7 0 0 1-7 7H31a7 7 0 0 1-7-7V19a7 7 0 0 1 7-7zM50.2 13.6h2.05v8.55h8.55v2.05H50.2zM37.7 30.5h1.45v26.6h-1.45zM48.7 30.5h1.45v26.6h-1.45zM28.9 38.5h29.7v1.45H28.9zM28.9 48.5h29.7v1.45H28.9z"/>
+  <g transform="translate(67 66) rotate(-38)">
+    <rect x="-16" y="-3.5" width="32" height="7" rx="2.4"/>
+    <rect x="-2.8" y="2.4" width="5.6" height="16.5" rx="2.4"/>
+  </g>
+  <path d="M72.4 24.8L73.68 29.32L78.2 30.6L73.68 31.88L72.4 36.4L71.12 31.88L66.6 30.6L71.12 29.32Z"/>
+  <path d="M79.6 39.7L80.41 42.59L83.3 43.4L80.41 44.21L79.6 47.1L78.79 44.21L75.9 43.4L78.79 42.59Z"/>
+</svg>
