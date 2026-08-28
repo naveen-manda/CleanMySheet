@@ -29,12 +29,11 @@ export function LandingHero() {
         CSV & Excel cleaner
       </p>
       <h1 className="max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-        Clean spreadsheets in the browser. Nothing is uploaded.
+        Clean messy CSV & Excel files in your browser. Nothing is uploaded.
       </h1>
       <p className="mt-4 max-w-xl text-base text-muted-foreground text-pretty">
-        Remove duplicates, standardize dates, split names, and format phones in CSV or XLSX. We
-        scan first and suggest fixes — nothing changes until you click Apply. Strict mode is on by
-        default.
+        Remove duplicates, fix dates, split names, format phones & more — privately on your device.
+        We scan first; nothing changes until you click Apply.
       </p>
       <div className="mt-8 w-full max-w-xl">
         <FileDropzone />
@@ -43,7 +42,7 @@ export function LandingHero() {
         </Button>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        Preview the full file · free export {FREE_EXPORT_ROW_CAP} rows · CSV & XLSX
+        No account · CSV, XLSX, XLS · Free export {FREE_EXPORT_ROW_CAP} rows
       </p>
     </div>
   );
