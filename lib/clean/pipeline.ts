@@ -1,4 +1,4 @@
-import { DATE_OUTPUT_FORMAT } from "@/lib/constants";
+import { DATE_OUTPUT_FORMAT, EMPTY_UNIFIERS, FUZZY_SIMILARITY_THRESHOLD } from "@/lib/constants";
 import { bumpOp, cellToString, cloneGrid, emptyStats, isBlank, slugify } from "@/lib/grid";
 import { findExactDupes, findFuzzyPairs } from "@/lib/clean/dedup";
 import { detectColumns } from "@/lib/detect/columns";
@@ -49,6 +49,7 @@ import type {
   CellValue,
   Column,
   ColumnDetection,
+  DedupKeep,
   FuzzyPair,
   Grid,
   OpType,
@@ -65,6 +66,10 @@ type Ctx = {
   fuzzyPairs: FuzzyPair[];
   removedRowIds: string[];
   dateFormat: string;
+  emptyTokens: Set<string>;
+  fuzzyThreshold: number;
+  dedupKeep: DedupKeep;
+  dedupLatestColumnId: string | null;
 };
 
 function record(
@@ -121,7 +126,10 @@ function applyTrim(ctx: Ctx) {
 }
 
 function applyEmpty(ctx: Ctx) {
-  applyEach(ctx, unlocked(ctx), "emptyUnify", "Unified empty value", unifyEmptyCell);
+  applyEach(ctx, unlocked(ctx), "emptyUnify", "Unified empty value", (value) => {
+    if (typeof value === "string" && ctx.emptyTokens.has(value.trim().toLowerCase())) return null;
+    return unifyEmptyCell(value);
+  });
 }
 
 function numberLocaleParam(params: Record<string, unknown>): "us" | "eu" | "in" | "auto" {
@@ -649,7 +657,10 @@ function applyUnicode(ctx: Ctx) {
 }
 
 function applyDedupExact(ctx: Ctx, keyIds: string[]) {
-  const ids = findExactDupes(ctx.grid, keyIds);
+  const ids = findExactDupes(ctx.grid, keyIds, {
+    keep: ctx.dedupKeep,
+    latestColumnId: ctx.dedupLatestColumnId,
+  });
   if (!ids.length) return;
   const drop = new Set(ids);
   ctx.grid.rows = ctx.grid.rows.filter((r) => !drop.has(r.id));
@@ -671,7 +682,9 @@ function applyDedupKeys(ctx: Ctx) {
 }
 
 function applyDedupFuzzy(ctx: Ctx, keyIds: string[], accepted: Record<string, boolean>) {
-  const pairs = findFuzzyPairs(ctx.grid, keyIds, new Set(ctx.removedRowIds)).map((p) => ({
+  const pairs = findFuzzyPairs(ctx.grid, keyIds, new Set(ctx.removedRowIds), {
+    threshold: ctx.fuzzyThreshold,
+  }).map((p) => ({
     ...p,
     accepted: Boolean(accepted[p.id]),
   }));
@@ -684,7 +697,13 @@ function applyDedupFuzzy(ctx: Ctx, keyIds: string[], accepted: Record<string, bo
   }
 }
 
-function runStep(ctx: Ctx, step: RecipeStep, keyIds: string[], fuzzyAccepted: Record<string, boolean>) {
+function runStep(
+  ctx: Ctx,
+  step: RecipeStep,
+  keyIds: string[],
+  fuzzyAccepted: Record<string, boolean>,
+  fuzzyKeyIds: string[],
+) {
   switch (step.type) {
     case "trim":
       applyTrim(ctx);
@@ -777,7 +796,7 @@ function runStep(ctx: Ctx, step: RecipeStep, keyIds: string[], fuzzyAccepted: Re
       applyDedupKeys(ctx);
       break;
     case "dedupFuzzy":
-      applyDedupFuzzy(ctx, keyIds, fuzzyAccepted);
+      applyDedupFuzzy(ctx, fuzzyKeyIds, fuzzyAccepted);
       break;
     default:
       break;
@@ -791,10 +810,16 @@ export function runPipeline(input: {
   fuzzyAccepted: Record<string, boolean>;
   dateFormat?: string;
   dedupKeyColumnIds?: string[] | null;
+  emptyTokens?: string[];
+  fuzzyThreshold?: number;
+  fuzzyKeyColumnIds?: string[] | null;
+  dedupKeep?: DedupKeep;
+  dedupLatestColumnId?: string | null;
 }): PipelineResult {
   const grid = cloneGrid(input.original);
   const stats = emptyStats();
   stats.rowsIn = grid.rows.length;
+  const tokenSource = input.emptyTokens ?? [...EMPTY_UNIFIERS];
   const ctx: Ctx = {
     grid,
     changes: [],
@@ -804,6 +829,10 @@ export function runPipeline(input: {
     fuzzyPairs: [],
     removedRowIds: [],
     dateFormat: input.dateFormat ?? DATE_OUTPUT_FORMAT,
+    emptyTokens: new Set(tokenSource.map((t) => t.trim().toLowerCase()).filter(Boolean)),
+    fuzzyThreshold: input.fuzzyThreshold ?? FUZZY_SIMILARITY_THRESHOLD,
+    dedupKeep: input.dedupKeep ?? "first",
+    dedupLatestColumnId: input.dedupLatestColumnId ?? null,
   };
   const keyIds =
     input.dedupKeyColumnIds && input.dedupKeyColumnIds.length
@@ -812,7 +841,9 @@ export function runPipeline(input: {
 
   for (const step of input.steps) {
     if (!step.enabled) continue;
-    runStep(ctx, step, keyIds, input.fuzzyAccepted);
+    const fuzzyKeys =
+      input.fuzzyKeyColumnIds && input.fuzzyKeyColumnIds.length ? input.fuzzyKeyColumnIds : keyIds;
+    runStep(ctx, step, keyIds, input.fuzzyAccepted, fuzzyKeys);
   }
 
   stats.rowsOut = ctx.grid.rows.length;

@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import { runPipeline } from "@/lib/clean/pipeline";
-import type { Grid, RecipeStep } from "@/lib/types";
+import type { DedupKeep, Grid, RecipeStep } from "@/lib/types";
 
 export type WorkerInput = {
   original: Grid;
@@ -10,6 +10,11 @@ export type WorkerInput = {
   fuzzyAccepted: Record<string, boolean>;
   dateFormat?: string;
   dedupKeyColumnIds?: string[] | null;
+  emptyTokens?: string[];
+  fuzzyThreshold?: number;
+  fuzzyKeyColumnIds?: string[] | null;
+  dedupKeep?: DedupKeep;
+  dedupLatestColumnId?: string | null;
 };
 
 self.onmessage = (event: MessageEvent<WorkerInput>) => {

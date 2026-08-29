@@ -74,6 +74,15 @@ function parseSlashDate(s: string, order: DateOrder): Date | null {
   return null;
 }
 
+export function isAmbiguousSlashDate(value: CellValue): boolean {
+  const s = cellToString(value).trim();
+  const slash = s.match(SLASH_DATE);
+  if (!slash) return false;
+  const a = Number(slash[1]);
+  const b = Number(slash[2]);
+  return a >= 1 && a <= 12 && b >= 1 && b <= 12;
+}
+
 export function parseDate(value: CellValue | Date, order: DateOrder = "ambiguous"): Date | null {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value;

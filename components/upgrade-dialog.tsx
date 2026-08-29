@@ -17,8 +17,13 @@ export function UpgradeDialog() {
   const open = useSession((s) => s.upgradeOpen);
   const setOpen = useSession((s) => s.setUpgradeOpen);
   const cleaned = useSession((s) => s.cleaned);
+  const original = useSession((s) => s.original);
   const filename = useSession((s) => s.filename);
-  const extra = Math.max(0, (cleaned?.rows.length ?? 0) - FREE_EXPORT_ROW_CAP);
+  const scan = useSession((s) => s.scan);
+  const rows = cleaned?.rows.length ?? original?.rows.length ?? 0;
+  const extra = Math.max(0, rows - FREE_EXPORT_ROW_CAP);
+  const dupes = scan?.exactDupeCount ?? 0;
+  const fuzzy = scan?.fuzzyDupeCount ?? 0;
 
   function exportCapped() {
     if (!cleaned || !filename) return;
@@ -36,10 +41,12 @@ export function UpgradeDialog() {
         <DialogHeader>
           <DialogTitle>Unlimited export is coming next week</DialogTitle>
           <DialogDescription>
-            Free export is the first {FREE_EXPORT_ROW_CAP} rows
-            {extra > 0 ? ` (${extra.toLocaleString()} more stay in your browser)` : ""}. Pro (
-            {PRO_PRICE_LABEL}) will unlock the full file, cloud recipes, and Google sign-in. Leave
-            your email and we’ll tell you when it’s live.
+            Full file is {rows.toLocaleString()} rows
+            {extra > 0 ? `. Free export is the first ${FREE_EXPORT_ROW_CAP}` : ""}.
+            {dupes ? ` ${dupes.toLocaleString()} exact dupes.` : ""}
+            {fuzzy ? ` ${fuzzy.toLocaleString()} near-duplicates.` : ""} Preview stays free. Pro (
+            {PRO_PRICE_LABEL}) will unlock the full file. Leave your email and we’ll tell you when
+            it’s live.
           </DialogDescription>
         </DialogHeader>
         <WaitlistForm key={String(open)} source="upgrade" submitLabel="Notify me when Pro is ready" />

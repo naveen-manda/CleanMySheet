@@ -22,8 +22,8 @@ export function FuzzySheet() {
         <SheetHeader>
           <SheetTitle>Fuzzy duplicates</SheetTitle>
           <SheetDescription>
-            These rows look similar. Mark a pair as a duplicate to drop the second row. Nothing
-            is removed until you accept it.
+            These rows look similar. Merge drops the second row; Keep both leaves them. Nothing is
+            removed until you choose — there is no apply-all.
           </SheetDescription>
         </SheetHeader>
         <div className="flex-1 overflow-y-auto px-4 pb-4">
@@ -44,7 +44,7 @@ export function FuzzySheet() {
                       variant={p.accepted ? "default" : "outline"}
                       onClick={() => setFuzzyAccepted(p.id, true)}
                     >
-                      Duplicate
+                      Merge
                     </Button>
                     <Button
                       size="sm"

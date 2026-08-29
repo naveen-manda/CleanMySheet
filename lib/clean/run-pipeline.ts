@@ -16,7 +16,7 @@ export async function runPipelineAsync(input: WorkerInput): Promise<PipelineResu
       const timer = window.setTimeout(() => {
         worker.terminate();
         reject(new Error("Worker timeout"));
-      }, 60_000);
+      }, input.original.rows.length > 40_000 ? 180_000 : 90_000);
       worker.onmessage = (event: MessageEvent<{ ok: boolean; result?: PipelineResult; error?: string }>) => {
         window.clearTimeout(timer);
         worker.terminate();

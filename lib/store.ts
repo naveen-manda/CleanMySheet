@@ -1,32 +1,33 @@
 import { create } from "zustand";
-import {
-  DATE_OUTPUT_FORMAT,
-  DEFAULT_RECIPE,
-  FREE_EXPORT_ROW_CAP,
-  SAMPLE_PATH,
-  STRICT_STORAGE_KEY,
-} from "@/lib/constants";
+import { EMPTY_UNIFIERS, DATE_OUTPUT_FORMAT, DEFAULT_RECIPE, FREE_EXPORT_ROW_CAP, FUZZY_SIMILARITY_THRESHOLD, SAMPLE_PATH, STRICT_STORAGE_KEY } from "@/lib/constants";
 import { changeKey } from "@/lib/grid";
 import { isIdHeader, isSsnHeader } from "@/lib/clean/values";
-import { appendPreset, normalizeImportedSteps, pendingPresetIds, recipeFromPresetIds } from "@/lib/clean/catalog";
+import { appendPreset, normalizeImportedSteps, pendingPresetIds } from "@/lib/clean/catalog";
 import { recommendPresetIds } from "@/lib/clean/recommend";
 import { runPipelineAsync } from "@/lib/clean/run-pipeline";
 import { scanGrid } from "@/lib/detect/columns";
 import { parseCsvText, parseFile, isRecipeFile } from "@/lib/parse/file";
 import {
   downloadText,
+  downloadXlsx,
   gridToCsv,
   parseRecipeJson,
+  qualityReportHtml,
   qualityReportMarkdown,
   recipeToJson,
   stemFilename,
 } from "@/lib/export";
-import { headerFingerprint, recallRecipe, rememberRecipe } from "@/lib/fingerprint";
+import { headerFingerprint, recallClosestRecipe, recallRecipe, rememberRecipe, recipeHeaderNames } from "@/lib/fingerprint";
+import { defaultIssueSelected, isIntentOp, isIntentPack } from "@/lib/intent";
+import { defaultColumnMap, matchRecipeHeaders, remapRecipe } from "@/lib/recipe-map";
 import type {
   CellChange,
   CellValue,
+  DedupKeep,
   FuzzyPair,
   Grid,
+  IntentOp,
+  IntentPack,
   PipelineResult,
   PipelineStats,
   PlanId,
@@ -40,13 +41,6 @@ import { emptyStats } from "@/lib/grid";
 
 export type GridView = "original" | "cleaned" | "diff";
 
-type Snapshot = {
-  recipe: RecipeStep[];
-  locks: string[];
-  fuzzyAccepted: Record<string, boolean>;
-  preset: PresetId;
-};
-
 type ChangeInfo = {
   reasons: string[];
   before: CellValue;
@@ -56,6 +50,23 @@ type ChangeInfo = {
 type UserInfo = {
   id: string;
   email: string;
+};
+
+type LastApply = { steps: number; cells: number; removed: number; skipped: string[] };
+
+type Snapshot = {
+  recipe: RecipeStep[];
+  locks: string[];
+  fuzzyAccepted: Record<string, boolean>;
+  preset: PresetId;
+  dateFormat: string;
+  dedupKeyColumnIds: string[] | null;
+  emptyTokens: string[];
+  dedupKeep: DedupKeep;
+  dedupLatestColumnId: string | null;
+  fuzzyThreshold: number;
+  fuzzyKeyColumnIds: string[] | null;
+  lastApply: LastApply | null;
 };
 
 type SessionState = {
@@ -78,9 +89,22 @@ type SessionState = {
   processing: boolean;
   error: string | null;
   history: Snapshot[];
+  future: Snapshot[];
   recall: { name: string; recipe: SavedRecipe } | null;
   dateFormat: string;
   dedupKeyColumnIds: string[] | null;
+  emptyTokens: string[];
+  intentPack: IntentPack | null;
+  intentOp: IntentOp | null;
+  issueSelected: Record<string, boolean>;
+  issueDrawerId: string | null;
+  lastApply: LastApply | null;
+  recipeOffer: { name: string; recipe: SavedRecipe; matched: number; total: number } | null;
+  recipeColumnMap: Record<string, string>;
+  dedupKeep: DedupKeep;
+  dedupLatestColumnId: string | null;
+  fuzzyThreshold: number;
+  fuzzyKeyColumnIds: string[] | null;
   user: UserInfo | null;
   plan: PlanId;
   authOpen: boolean;
@@ -97,6 +121,22 @@ type SessionActions = {
   setUpgradeOpen: (open: boolean) => void;
   setFuzzyOpen: (open: boolean) => void;
   setUser: (user: UserInfo | null, plan: PlanId) => void;
+  setIntent: (pack: IntentPack | null, op: IntentOp | null) => void;
+  toggleIssue: (id: string, on: boolean) => void;
+  setIssueDrawer: (id: string | null) => void;
+  applySelected: () => Promise<"applied" | "already" | "none">;
+  undoAll: () => Promise<void>;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  setDateFormat: (format: string) => Promise<void>;
+  setDedupKeyColumnIds: (ids: string[] | null) => Promise<void>;
+  setEmptyTokens: (tokens: string[]) => Promise<void>;
+  setDedupKeep: (keep: DedupKeep, latestColumnId?: string | null) => Promise<void>;
+  setFuzzyThreshold: (n: number) => Promise<void>;
+  setFuzzyKeyColumnIds: (ids: string[] | null) => Promise<void>;
+  setRecipeColumnMap: (map: Record<string, string>) => void;
+  dismissRecipeOffer: () => void;
+  applyRecipeOffer: () => Promise<void>;
   loadFiles: (files: File[]) => Promise<void>;
   loadSample: () => Promise<void>;
   setSheet: (name: string) => Promise<void>;
@@ -106,11 +146,10 @@ type SessionActions = {
   applyRecommended: () => Promise<"applied" | "already" | "none">;
   toggleLock: (columnId: string) => Promise<void>;
   setFuzzyAccepted: (pairId: string, accepted: boolean) => Promise<void>;
-  undo: () => Promise<void>;
   dismissRecall: () => void;
   applyRecall: () => Promise<void>;
   importRecipeText: (text: string) => Promise<void>;
-  exportBundle: (kind: "csv" | "recipe" | "report" | "all") => boolean;
+  exportBundle: (kind: "csv" | "xlsx" | "recipe" | "report" | "all") => boolean;
   reset: () => void;
 };
 
@@ -134,9 +173,22 @@ const initial: SessionState = {
   processing: false,
   error: null,
   history: [],
+  future: [],
   recall: null,
   dateFormat: DATE_OUTPUT_FORMAT,
   dedupKeyColumnIds: null,
+  emptyTokens: [...EMPTY_UNIFIERS].filter(Boolean),
+  intentPack: null,
+  intentOp: null,
+  issueSelected: {},
+  issueDrawerId: null,
+  lastApply: null,
+  recipeOffer: null,
+  recipeColumnMap: {},
+  dedupKeep: "first",
+  dedupLatestColumnId: null,
+  fuzzyThreshold: FUZZY_SIMILARITY_THRESHOLD,
+  fuzzyKeyColumnIds: null,
   user: null,
   plan: "free",
   authOpen: false,
@@ -151,7 +203,58 @@ function snapshotOf(s: SessionState): Snapshot {
     locks: [...s.locks],
     fuzzyAccepted: { ...s.fuzzyAccepted },
     preset: s.preset,
+    dateFormat: s.dateFormat,
+    dedupKeyColumnIds: s.dedupKeyColumnIds ? [...s.dedupKeyColumnIds] : null,
+    emptyTokens: [...s.emptyTokens],
+    dedupKeep: s.dedupKeep,
+    dedupLatestColumnId: s.dedupLatestColumnId,
+    fuzzyThreshold: s.fuzzyThreshold,
+    fuzzyKeyColumnIds: s.fuzzyKeyColumnIds ? [...s.fuzzyKeyColumnIds] : null,
+    lastApply: s.lastApply ? { ...s.lastApply, skipped: [...s.lastApply.skipped] } : null,
   };
+}
+
+function fieldsFromSnapshot(snap: Snapshot): Partial<SessionState> {
+  return {
+    recipe: snap.recipe.map((x) => ({ ...x, params: { ...x.params } })),
+    locks: [...snap.locks],
+    fuzzyAccepted: { ...snap.fuzzyAccepted },
+    preset: snap.preset,
+    dateFormat: snap.dateFormat,
+    dedupKeyColumnIds: snap.dedupKeyColumnIds ? [...snap.dedupKeyColumnIds] : null,
+    emptyTokens: [...snap.emptyTokens],
+    dedupKeep: snap.dedupKeep,
+    dedupLatestColumnId: snap.dedupLatestColumnId,
+    fuzzyThreshold: snap.fuzzyThreshold,
+    fuzzyKeyColumnIds: snap.fuzzyKeyColumnIds ? [...snap.fuzzyKeyColumnIds] : null,
+    lastApply: snap.lastApply ? { ...snap.lastApply, skipped: [...snap.lastApply.skipped] } : null,
+  };
+}
+
+function pushHistory(s: SessionState): Pick<SessionState, "history" | "future"> {
+  const history = s.history.concat(snapshotOf(s));
+  return {
+    history: history.length > 40 ? history.slice(-40) : history,
+    future: [],
+  };
+}
+
+async function restoreSnapshot(
+  get: () => SessionState & SessionActions,
+  set: (p: Partial<SessionState>) => void,
+  snap: Snapshot,
+) {
+  set(fieldsFromSnapshot(snap));
+  const s = get();
+  if (s.original) {
+    set({
+      scan: scanGrid(s.original, {
+        fuzzyThreshold: s.fuzzyThreshold,
+        fuzzyKeyIds: s.fuzzyKeyColumnIds,
+      }),
+    });
+  }
+  await applyPipeline(get, set);
 }
 
 function buildChangeMap(changes: CellChange[]): Record<string, ChangeInfo> {
@@ -184,6 +287,11 @@ async function applyPipeline(get: () => SessionState & SessionActions, set: (p: 
       fuzzyAccepted: s.fuzzyAccepted,
       dateFormat: s.dateFormat,
       dedupKeyColumnIds: s.dedupKeyColumnIds,
+      emptyTokens: s.emptyTokens,
+      fuzzyThreshold: s.fuzzyThreshold,
+      fuzzyKeyColumnIds: s.fuzzyKeyColumnIds,
+      dedupKeep: s.dedupKeep,
+      dedupLatestColumnId: s.dedupLatestColumnId,
     });
     if (gen !== pipelineGen) return;
     set({
@@ -249,13 +357,35 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
   setUpgradeOpen: (upgradeOpen) => set({ upgradeOpen }),
   setFuzzyOpen: (fuzzyOpen) => set({ fuzzyOpen }),
   setUser: (user, plan) => set({ user, plan }),
+  setIntent: (pack, op) => {
+    const nextPack = pack && isIntentPack(pack) ? pack : null;
+    const nextOp = op && isIntentOp(op) ? op : null;
+    const s = get();
+    if (s.intentPack === nextPack && s.intentOp === nextOp) return;
+    set({
+      intentPack: nextPack,
+      intentOp: nextOp,
+      issueSelected: s.scan ? defaultIssueSelected(s.scan.issues, nextPack, nextOp) : s.issueSelected,
+    });
+  },
+  toggleIssue: (id, on) => set({ issueSelected: { ...get().issueSelected, [id]: on } }),
+  setIssueDrawer: (issueDrawerId) => set({ issueDrawerId }),
+  dismissRecipeOffer: () => set({ recipeOffer: null, recall: null }),
 
   setStrictMode: (strictMode) => {
     localStorage.setItem(STRICT_STORAGE_KEY, strictMode ? "1" : "0");
     set({ strictMode });
   },
 
-  reset: () => set({ ...initial, strictMode: get().strictMode, user: get().user, plan: get().plan }),
+  reset: () =>
+    set({
+      ...initial,
+      strictMode: get().strictMode,
+      user: get().user,
+      plan: get().plan,
+      intentPack: get().intentPack,
+      intentOp: get().intentOp,
+    }),
 
   loadFiles: async (files) => {
     const recipeFile = files.find(isRecipeFile);
@@ -275,7 +405,7 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
       if (!first) throw new Error("No sheets found in this file.");
       let recipeText: string | null = null;
       if (recipeFile) recipeText = await recipeFile.text();
-      await ingestWorkbook(wb, set, get, { recipeText, forcePreset: null });
+      await ingestWorkbook(wb, set, get, { recipeText, forcePreset: get().intentPack });
     } catch (e) {
       set({
         processing: false,
@@ -291,7 +421,7 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
       if (!res.ok) throw new Error("Sample dataset missing");
       const text = await res.text();
       const wb = await parseCsvText("messy-crm.csv", text);
-      await ingestWorkbook(wb, set, get, { recipeText: null, forcePreset: null });
+      await ingestWorkbook(wb, set, get, { recipeText: null, forcePreset: get().intentPack });
     } catch (e) {
       set({
         processing: false,
@@ -303,15 +433,144 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
   setSheet: async (name) => {
     const sheet = get().sheets.find((s) => s.name === name);
     if (!sheet) return;
-    set({ activeSheet: name, original: sheet.grid, fuzzyAccepted: {}, history: [] });
-    await bootstrapGrid(sheet.grid, get, set, null);
+    set({ activeSheet: name, original: sheet.grid, fuzzyAccepted: {}, history: [], future: [] });
+    await bootstrapGrid(sheet.grid, get, set, get().intentPack);
   },
 
   setStepEnabled: async (id, enabled) => {
     const s = get();
-    set({ history: [...s.history, snapshotOf(s)].slice(-40) });
+    set({ ...pushHistory(s) });
     set({
       recipe: s.recipe.map((step) => (step.id === id ? { ...step, enabled } : step)),
+    });
+    await applyPipeline(get, set);
+  },
+
+  applySelected: async () => {
+    const s = get();
+    if (!s.original || !s.scan) return "none";
+    const presetIds = s.scan.issues
+      .filter((issue) => s.issueSelected[issue.id] && issue.presetId)
+      .map((issue) => issue.presetId!)
+      .filter((id, i, all) => all.indexOf(id) === i);
+    const pending = pendingPresetIds(s.recipe, presetIds);
+    set({ view: "diff" });
+    if (!pending.length) return "already";
+    let recipe = s.recipe;
+    for (const id of pending) recipe = appendPreset(recipe, id);
+    set({ ...pushHistory(s), recipe, lastApply: null });
+    await applyPipeline(get, set);
+    const next = get();
+    const cells = Object.keys(next.changeMap).length;
+    const removed = next.removedRowIds.length;
+    const skipped = pending.filter((id) => {
+      const issue = s.scan?.issues.find((x) => x.presetId === id);
+      if (!issue) return false;
+      return (next.stats.byOp[issue.type] ?? 0) === 0;
+    });
+    set({
+      lastApply: { steps: pending.length, cells, removed, skipped },
+    });
+    return "applied";
+  },
+
+  undoAll: async () => {
+    const s = get();
+    if (!s.history.length || s.processing) return;
+    const origin = s.history[0];
+    set({
+      history: [],
+      future: [snapshotOf(s)],
+    });
+    await restoreSnapshot(get, set, origin);
+  },
+
+  setDateFormat: async (dateFormat) => {
+    const s = get();
+    set({ ...pushHistory(s), dateFormat });
+    await applyPipeline(get, set);
+  },
+
+  setDedupKeyColumnIds: async (dedupKeyColumnIds) => {
+    const s = get();
+    set({ ...pushHistory(s), dedupKeyColumnIds });
+    await applyPipeline(get, set);
+  },
+
+  setEmptyTokens: async (emptyTokens) => {
+    const s = get();
+    set({ ...pushHistory(s), emptyTokens });
+    await applyPipeline(get, set);
+  },
+
+  setDedupKeep: async (dedupKeep, dedupLatestColumnId) => {
+    const s = get();
+    set({
+      ...pushHistory(s),
+      dedupKeep,
+      dedupLatestColumnId: dedupLatestColumnId === undefined ? s.dedupLatestColumnId : dedupLatestColumnId,
+    });
+    await applyPipeline(get, set);
+  },
+
+  setFuzzyThreshold: async (fuzzyThreshold) => {
+    const s = get();
+    set({ ...pushHistory(s), fuzzyThreshold });
+    if (s.original) {
+      const scan = scanGrid(s.original, {
+        fuzzyThreshold,
+        fuzzyKeyIds: s.fuzzyKeyColumnIds,
+      });
+      set({ scan });
+    }
+    if (s.recipe.some((step) => step.type === "dedupFuzzy")) await applyPipeline(get, set);
+  },
+
+  setFuzzyKeyColumnIds: async (fuzzyKeyColumnIds) => {
+    const s = get();
+    set({ ...pushHistory(s), fuzzyKeyColumnIds });
+    if (s.original) {
+      const scan = scanGrid(s.original, {
+        fuzzyThreshold: s.fuzzyThreshold,
+        fuzzyKeyIds: fuzzyKeyColumnIds,
+      });
+      set({ scan });
+    }
+    if (s.recipe.some((step) => step.type === "dedupFuzzy")) await applyPipeline(get, set);
+  },
+
+  setRecipeColumnMap: (recipeColumnMap) => set({ recipeColumnMap }),
+
+  applyRecipeOffer: async () => {
+    const offer =
+      get().recipeOffer ??
+      (get().recall
+        ? { recipe: get().recall!.recipe, name: get().recall!.name, matched: 0, total: 0 }
+        : null);
+    if (!offer) return;
+    const s = get();
+    const remapped = s.original
+      ? remapRecipe(offer.recipe, s.original.columns, {
+          ...defaultColumnMap(recipeHeaderNames(offer.recipe), s.original.columns.map((c) => c.name)),
+          ...s.recipeColumnMap,
+        })
+      : {
+          steps: offer.recipe.steps,
+          locks: offer.recipe.locks,
+          dedupKeyColumnIds: offer.recipe.dedupKeyColumnIds,
+          dedupLatestColumnId: offer.recipe.dedupLatestColumnId ?? null,
+        };
+    set({ ...pushHistory(s), recall: null, recipeOffer: null });
+    set({
+      recipe: normalizeImportedSteps(remapped.steps),
+      locks: remapped.locks,
+      dateFormat: offer.recipe.dateFormat || DATE_OUTPUT_FORMAT,
+      dedupKeyColumnIds: remapped.dedupKeyColumnIds,
+      dedupKeep: offer.recipe.dedupKeep ?? "first",
+      dedupLatestColumnId: remapped.dedupLatestColumnId ?? null,
+      emptyTokens: offer.recipe.emptyTokens ?? s.emptyTokens,
+      fuzzyThreshold: offer.recipe.fuzzyThreshold ?? s.fuzzyThreshold,
+      preset: offer.recipe.name || "suggested",
     });
     await applyPipeline(get, set);
   },
@@ -322,7 +581,7 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
     const next = appendPreset(s.recipe, preset);
     set({ view: "diff" });
     if (next.length === s.recipe.length) return "already";
-    set({ history: [...s.history, snapshotOf(s)].slice(-40), preset, recipe: next });
+    set({ ...pushHistory(s), preset, recipe: next });
     await applyPipeline(get, set);
     return "applied";
   },
@@ -335,21 +594,21 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
     if (!pending.length) return "already";
     let recipe = s.recipe;
     for (const id of pending) recipe = appendPreset(recipe, id);
-    set({ history: [...s.history, snapshotOf(s)].slice(-40), recipe });
+    set({ ...pushHistory(s), recipe });
     await applyPipeline(get, set);
     return "applied";
   },
 
   removeStep: async (id) => {
     const s = get();
-    set({ history: [...s.history, snapshotOf(s)].slice(-40) });
+    set({ ...pushHistory(s) });
     set({ recipe: s.recipe.filter((step) => step.id !== id) });
     await applyPipeline(get, set);
   },
 
   toggleLock: async (columnId) => {
     const s = get();
-    set({ history: [...s.history, snapshotOf(s)].slice(-40) });
+    set({ ...pushHistory(s) });
     const locks = s.locks.includes(columnId)
       ? s.locks.filter((id) => id !== columnId)
       : [...s.locks, columnId];
@@ -359,7 +618,7 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
 
   setFuzzyAccepted: async (pairId, accepted) => {
     const s = get();
-    set({ history: [...s.history, snapshotOf(s)].slice(-40) });
+    set({ ...pushHistory(s) });
     set({ fuzzyAccepted: { ...s.fuzzyAccepted, [pairId]: accepted } });
     await applyPipeline(get, set);
   },
@@ -367,15 +626,23 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
   undo: async () => {
     const s = get();
     const prev = s.history[s.history.length - 1];
-    if (!prev) return;
+    if (!prev || s.processing) return;
     set({
       history: s.history.slice(0, -1),
-      recipe: prev.recipe,
-      locks: prev.locks,
-      fuzzyAccepted: prev.fuzzyAccepted,
-      preset: prev.preset,
+      future: [...s.future, snapshotOf(s)].slice(-40),
     });
-    await applyPipeline(get, set);
+    await restoreSnapshot(get, set, prev);
+  },
+
+  redo: async () => {
+    const s = get();
+    const next = s.future[s.future.length - 1];
+    if (!next || s.processing) return;
+    set({
+      history: [...s.history, snapshotOf(s)].slice(-40),
+      future: s.future.slice(0, -1),
+    });
+    await restoreSnapshot(get, set, next);
   },
 
   dismissRecall: () => set({ recall: null }),
@@ -384,12 +651,16 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
     const recall = get().recall;
     if (!recall) return;
     const s = get();
-    set({ history: [...s.history, snapshotOf(s)].slice(-40), recall: null });
+    set({ ...pushHistory(s), recall: null });
     set({
       recipe: normalizeImportedSteps(recall.recipe.steps),
       locks: recall.recipe.locks,
       dateFormat: recall.recipe.dateFormat || DATE_OUTPUT_FORMAT,
       dedupKeyColumnIds: recall.recipe.dedupKeyColumnIds,
+      emptyTokens: recall.recipe.emptyTokens ?? get().emptyTokens,
+      dedupKeep: recall.recipe.dedupKeep ?? "first",
+      dedupLatestColumnId: recall.recipe.dedupLatestColumnId ?? null,
+      fuzzyThreshold: recall.recipe.fuzzyThreshold ?? get().fuzzyThreshold,
       preset: "suggested",
     });
     await applyPipeline(get, set);
@@ -398,12 +669,27 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
   importRecipeText: async (text) => {
     const parsed = parseRecipeJson(text);
     const s = get();
-    set({ history: [...s.history, snapshotOf(s)].slice(-40) });
+    const names = recipeHeaderNames(parsed);
+    const current = s.original?.columns.map((c) => c.name) ?? [];
+    const match = names.length && current.length ? matchRecipeHeaders(names, current) : null;
+    if (match && match.total > 0 && match.matched < match.total) {
+      set({
+        recipeOffer: { name: parsed.name, recipe: parsed, matched: match.matched, total: match.total },
+        recipeColumnMap: defaultColumnMap(names, current),
+        recall: null,
+      });
+      return;
+    }
+    set({ ...pushHistory(s) });
     set({
       recipe: normalizeImportedSteps(parsed.steps),
       locks: parsed.locks ?? [],
       dateFormat: parsed.dateFormat || DATE_OUTPUT_FORMAT,
       dedupKeyColumnIds: parsed.dedupKeyColumnIds,
+      emptyTokens: parsed.emptyTokens ?? s.emptyTokens,
+      dedupKeep: parsed.dedupKeep ?? s.dedupKeep,
+      dedupLatestColumnId: parsed.dedupLatestColumnId ?? s.dedupLatestColumnId,
+      fuzzyThreshold: parsed.fuzzyThreshold ?? s.fuzzyThreshold,
     });
     await applyPipeline(get, set);
   },
@@ -412,7 +698,7 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
     const s = get();
     if (!s.cleaned || !s.filename) return false;
     const overCap = s.cleaned.rows.length > FREE_EXPORT_ROW_CAP && s.plan !== "pro";
-    if (overCap && kind === "csv") {
+    if (overCap && (kind === "csv" || kind === "xlsx")) {
       set({ upgradeOpen: true });
       return false;
     }
@@ -422,11 +708,15 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
     if (kind === "csv" || kind === "all") {
       downloadText(`${stem}.cleaned.csv`, gridToCsv(s.cleaned, cap), "text/csv");
     }
+    if (kind === "xlsx" || kind === "all") {
+      void downloadXlsx(`${stem}.cleaned.xlsx`, s.cleaned, cap);
+    }
     if (kind === "recipe" || kind === "all") {
       downloadText(`${stem}.cleanmysheet.json`, recipeToJson(saved), "application/json");
     }
     if (kind === "report" || kind === "all") {
-      const report = qualityReportMarkdown({
+      const appliedIds = new Set(s.recipe.filter((x) => x.enabled).map((x) => x.type));
+      const reportInput = {
         filename: s.filename,
         presetName: s.preset,
         stats: s.stats,
@@ -436,8 +726,21 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
         enabledOps: s.recipe.filter((x) => x.enabled).map((x) => x.type),
         plan: s.plan,
         rowCapApplied: cap && s.cleaned.rows.length > cap ? cap : null,
-      });
-      downloadText(`${stem}.cleanmysheet-report.md`, report, "text/markdown");
+        scan: s.scan,
+        appliedLabels: s.scan?.issues
+          .filter((i) => i.presetId && appliedIds.has(i.type as typeof s.recipe[number]["type"]))
+          .map((i) => `${i.label} (${i.count.toLocaleString()})`),
+        reviewLabels: s.scan?.issues
+          .filter((i) => i.bucket === "review" && !s.issueSelected[i.id])
+          .map((i) => `${i.label} (${i.count.toLocaleString()})`),
+        leaveLabels: s.scan?.issues
+          .filter((i) => i.bucket === "leave")
+          .map((i) => i.label),
+      };
+      downloadText(`${stem}.cleanmysheet-report.html`, qualityReportHtml(reportInput), "text/html");
+      if (kind === "all") {
+        downloadText(`${stem}.cleanmysheet-report.md`, qualityReportMarkdown(reportInput), "text/markdown");
+      }
     }
     if (s.original) {
       rememberRecipe(headerFingerprint(s.original.columns.map((c) => c.name)), saved.name, saved);
@@ -456,7 +759,19 @@ function currentSavedRecipe(s: SessionState): SavedRecipe {
     dateFormat: s.dateFormat,
     dedupKeyColumnIds: s.dedupKeyColumnIds,
     headerFingerprint: headerFingerprint(names),
+    emptyTokens: s.emptyTokens,
+    dedupKeep: s.dedupKeep,
+    dedupLatestColumnId: s.dedupLatestColumnId,
+    fuzzyThreshold: s.fuzzyThreshold,
   };
+}
+
+function pickTableSheet(sheets: SheetData[]): SheetData {
+  return sheets.reduce((best, sheet) => {
+    const score = sheet.grid.rows.length * Math.max(1, sheet.grid.columns.length);
+    const bestScore = best.grid.rows.length * Math.max(1, best.grid.columns.length);
+    return score > bestScore ? sheet : best;
+  });
 }
 
 async function ingestWorkbook(
@@ -465,25 +780,45 @@ async function ingestWorkbook(
   get: () => SessionState & SessionActions,
   opts: { recipeText: string | null; forcePreset: PresetId | null }
 ) {
-  const first = wb.sheets[0];
+  if (!wb.sheets.length) throw new Error("Couldn’t read this file. Try CSV, or an unlocked .xlsx — password-protected and HTML-saved Excel files won’t open.");
+  const first = pickTableSheet(wb.sheets);
   const fp = headerFingerprint(first.grid.columns.map((c) => c.name));
   const recalled = recallRecipe(fp);
+  const closest = recalled ? null : recallClosestRecipe(first.grid.columns.map((c) => c.name));
   let importedRecipe = false;
   let imported: Partial<SessionState> = {};
+  let droppedOffer: SessionState["recipeOffer"] = null;
   if (opts.recipeText) {
     try {
       const parsed = parseRecipeJson(opts.recipeText);
-      importedRecipe = true;
-      imported = {
-        recipe: normalizeImportedSteps(parsed.steps),
-        locks: parsed.locks ?? autoLocks(first.grid),
-        dateFormat: parsed.dateFormat || DATE_OUTPUT_FORMAT,
-        dedupKeyColumnIds: parsed.dedupKeyColumnIds,
-      };
+      const names = recipeHeaderNames(parsed);
+      const current = first.grid.columns.map((c) => c.name);
+      const match = names.length ? matchRecipeHeaders(names, current) : { matched: 0, total: 0 };
+      if (names.length && match.matched < match.total) {
+        droppedOffer = { name: parsed.name, recipe: parsed, matched: match.matched, total: match.total };
+      } else {
+        importedRecipe = true;
+        imported = {
+          recipe: normalizeImportedSteps(parsed.steps),
+          locks: parsed.locks ?? autoLocks(first.grid),
+          dateFormat: parsed.dateFormat || DATE_OUTPUT_FORMAT,
+          dedupKeyColumnIds: parsed.dedupKeyColumnIds,
+          ...(parsed.emptyTokens ? { emptyTokens: parsed.emptyTokens } : {}),
+          ...(parsed.dedupKeep ? { dedupKeep: parsed.dedupKeep } : {}),
+          ...(parsed.dedupLatestColumnId ? { dedupLatestColumnId: parsed.dedupLatestColumnId } : {}),
+          ...(parsed.fuzzyThreshold ? { fuzzyThreshold: parsed.fuzzyThreshold } : {}),
+        };
+      }
     } catch {
       importedRecipe = false;
     }
   }
+  const recipeOffer =
+    droppedOffer ??
+    (importedRecipe || recalled ? null : closest);
+  const recipeColumnMap = recipeOffer
+    ? defaultColumnMap(recipeHeaderNames(recipeOffer.recipe), first.grid.columns.map((c) => c.name))
+    : {};
   set({
     filename: wb.filename,
     sheets: wb.sheets,
@@ -491,7 +826,11 @@ async function ingestWorkbook(
     original: first.grid,
     fuzzyAccepted: {},
     history: [],
-    recall: importedRecipe ? null : recalled,
+    future: [],
+    lastApply: null,
+    recall: importedRecipe || droppedOffer ? null : recalled,
+    recipeOffer: importedRecipe ? null : recipeOffer,
+    recipeColumnMap,
     view: "diff",
     ...imported,
   });
@@ -505,22 +844,28 @@ async function bootstrapGrid(
   forcePreset: PresetId | null,
   importedRecipe = false
 ) {
-  const rawScan = scanGrid(grid);
+  const rawScan = scanGrid(grid, {
+    fuzzyThreshold: get().fuzzyThreshold,
+    fuzzyKeyIds: get().fuzzyKeyColumnIds,
+  });
   const scan = await classifyAmbiguous(rawScan, get().strictMode);
-  const preset = forcePreset ?? scan.suggestedPreset;
+  const pack = isIntentPack(forcePreset) ? forcePreset : get().intentPack;
+  const op = get().intentOp;
+  const preset = pack ?? scan.suggestedPreset;
   set({
     scan,
     preset: importedRecipe ? get().preset : preset,
     locks: get().locks.length ? get().locks : autoLocks(grid),
-    recipe: importedRecipe
-      ? get().recipe
-      : forcePreset
-        ? recipeFromPresetIds([forcePreset])
-        : [],
+    issueSelected: defaultIssueSelected(scan.issues, pack, op),
+    recipe: importedRecipe ? get().recipe : [],
   });
   await applyPipeline(get, set);
 }
 
 export function useCanUndo() {
   return useSession((s) => s.history.length > 0);
+}
+
+export function useCanRedo() {
+  return useSession((s) => s.future.length > 0);
 }

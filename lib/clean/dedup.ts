@@ -1,7 +1,8 @@
 import { distance } from "fastest-levenshtein";
 import { FUZZY_PAIR_CAP, FUZZY_SIMILARITY_THRESHOLD } from "@/lib/constants";
 import { cellToString } from "@/lib/grid";
-import type { FuzzyPair, Grid } from "@/lib/types";
+import type { DedupKeep, FuzzyPair, Grid } from "@/lib/types";
+import { parseDate } from "@/lib/clean/values";
 
 function rowKey(grid: Grid, rowId: string, keyIds: string[]): string {
   const row = grid.rows.find((r) => r.id === rowId);
@@ -15,15 +16,45 @@ function normalizeKey(value: string): string {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-export function findExactDupes(grid: Grid, keyColumnIds: string[]): string[] {
-  const seen = new Map<string, string>();
-  const dupes: string[] = [];
+export function findExactDupes(
+  grid: Grid,
+  keyColumnIds: string[],
+  opts?: { keep?: DedupKeep; latestColumnId?: string | null },
+): string[] {
+  const keep = opts?.keep ?? "first";
+  const groups = new Map<string, string[]>();
+  const order: string[] = [];
   for (const row of grid.rows) {
     const key = rowKey(grid, row.id, keyColumnIds);
     if (!key.replace(/\|/g, "").trim()) continue;
-    const first = seen.get(key);
-    if (first) dupes.push(row.id);
-    else seen.set(key, row.id);
+    const list = groups.get(key);
+    if (list) list.push(row.id);
+    else {
+      groups.set(key, [row.id]);
+      order.push(key);
+    }
+  }
+  const dupes: string[] = [];
+  for (const key of order) {
+    const list = groups.get(key);
+    if (!list || list.length < 2) continue;
+    let survivor = list[0];
+    if (keep === "last") survivor = list[list.length - 1];
+    if (keep === "latest" && opts?.latestColumnId) {
+      const col = opts.latestColumnId;
+      let bestDate: Date | null = null;
+      for (const id of list) {
+        const row = grid.rows.find((r) => r.id === id);
+        const d = row ? parseDate(row.values[col]) : null;
+        if (d && (!bestDate || d > bestDate)) {
+          bestDate = d;
+          survivor = id;
+        }
+      }
+    }
+    for (const id of list) {
+      if (id !== survivor) dupes.push(id);
+    }
   }
   return dupes;
 }
@@ -40,7 +71,8 @@ export function similarity(a: string, b: string): number {
 export function findFuzzyPairs(
   grid: Grid,
   keyColumnIds: string[],
-  skipExact: Set<string>
+  skipExact: Set<string>,
+  opts?: { threshold?: number },
 ): FuzzyPair[] {
   const keys = grid.rows.map((row) => ({
     id: row.id,
@@ -61,6 +93,7 @@ export function findFuzzyPairs(
     buckets.set(bucket, list);
   }
 
+  const threshold = opts?.threshold ?? FUZZY_SIMILARITY_THRESHOLD;
   const pairs: FuzzyPair[] = [];
   const used = new Set<string>();
 
@@ -71,7 +104,7 @@ export function findFuzzyPairs(
         const b = list[j];
         if (a.key === b.key) continue;
         const score = similarity(a.key, b.key);
-        if (score >= FUZZY_SIMILARITY_THRESHOLD && score < 1) {
+        if (score >= threshold && score < 1) {
           const id = `${a.id}~${b.id}`;
           if (used.has(a.id) || used.has(b.id)) continue;
           used.add(a.id);

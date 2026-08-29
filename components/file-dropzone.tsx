@@ -7,29 +7,41 @@ import { toast } from "sonner";
 import { BrandIcon } from "@/components/brand";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/store";
+import { cleanHref } from "@/lib/seo/intent";
+import type { IntentOp, IntentPack } from "@/lib/types";
 
 export function FileDropzone({
   compact = false,
   className,
+  pack = null,
+  op = null,
 }: {
   compact?: boolean;
   className?: string;
+  pack?: IntentPack | null;
+  op?: IntentOp | null;
 }) {
   const router = useRouter();
   const loadFiles = useSession((s) => s.loadFiles);
+  const setIntent = useSession((s) => s.setIntent);
+  const storePack = useSession((s) => s.intentPack);
+  const storeOp = useSession((s) => s.intentOp);
 
   const onDrop = useCallback(
     async (accepted: File[]) => {
       if (!accepted.length) return;
+      const nextPack = pack ?? storePack;
+      const nextOp = op ?? storeOp;
+      if (nextPack || nextOp) setIntent(nextPack, nextOp);
       await loadFiles(accepted);
       const err = useSession.getState().error;
       if (err) {
         toast.error(err);
         return;
       }
-      router.push("/clean");
+      router.push(cleanHref({ pack: nextPack, op: nextOp, badge: null }));
     },
-    [loadFiles, router]
+    [loadFiles, router, pack, op, storePack, storeOp, setIntent]
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({

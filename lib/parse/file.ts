@@ -68,31 +68,59 @@ export async function parseFile(file: File): Promise<Workbook> {
   return parseXlsx(file);
 }
 
+function parseFailure(kind: "csv" | "xlsx", extra?: string): Error {
+  const hint =
+    kind === "csv"
+      ? "Couldn’t read this file. Try saving as CSV UTF-8 (not UTF-16), or check the delimiter."
+      : "Couldn’t read this file. Password-protected Excel, HTML-saved .xls, and empty workbooks won’t open. Export CSV UTF-8 from Excel instead.";
+  return new Error(extra ? `${hint} ${extra}` : hint);
+}
+
+function assertGrid(grid: Grid, kind: "csv" | "xlsx") {
+  if (!grid.columns.length) throw parseFailure(kind);
+}
+
 async function parseCsv(file: File): Promise<Workbook> {
-  const text = await file.text();
+  const buffer = await file.arrayBuffer();
+  const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
+  if (utf8.includes("\uFFFD") && buffer.byteLength > 0) {
+    throw parseFailure("csv", "The encoding looks wrong (replacement characters).");
+  }
+  const text = utf8.replace(/^\uFEFF/, "");
   const parsed = Papa.parse<string[]>(text, {
     skipEmptyLines: "greedy",
     transform: (v) => (v === "" ? null : v),
   });
   const grid = gridFromAoA(parsed.data as unknown[][]);
+  assertGrid(grid, "csv");
   return { filename: file.name, sheets: [{ name: file.name.replace(/\.[^.]+$/, ""), grid }] };
 }
 
 async function parseXlsx(file: File): Promise<Workbook> {
-  const XLSX = await import("xlsx");
   const buffer = await file.arrayBuffer();
-  const wb = XLSX.read(buffer, { type: "array", cellDates: true });
-  const sheets = wb.SheetNames.map((sheetName) => {
-    const sheet = wb.Sheets[sheetName];
-    const aoa = XLSX.utils.sheet_to_json(sheet, {
-      header: 1,
-      raw: true,
-      defval: null,
-      blankrows: false,
-    }) as unknown[][];
-    return { name: sheetName, grid: gridFromAoA(aoa) };
-  }).filter((s) => s.grid.columns.length > 0);
-  return { filename: file.name, sheets };
+  const head = new TextDecoder("utf-8", { fatal: false }).decode(buffer.slice(0, 512));
+  if (/<html/i.test(head) || /<table/i.test(head)) {
+    throw parseFailure("xlsx", "This looks like HTML saved as .xls.");
+  }
+  try {
+    const XLSX = await import("xlsx");
+    const wb = XLSX.read(buffer, { type: "array", cellDates: true });
+    const sheets = wb.SheetNames.map((sheetName) => {
+      const sheet = wb.Sheets[sheetName];
+      const aoa = XLSX.utils.sheet_to_json(sheet, {
+        header: 1,
+        raw: true,
+        defval: null,
+        blankrows: false,
+      }) as unknown[][];
+      return { name: sheetName, grid: gridFromAoA(aoa) };
+    }).filter((s) => s.grid.columns.length > 0);
+    if (!sheets.length) throw parseFailure("xlsx");
+    return { filename: file.name, sheets };
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Couldn’t")) throw e;
+    throw parseFailure("xlsx");
+  }
 }
 
 export async function parseCsvText(filename: string, text: string): Promise<Workbook> {
@@ -101,6 +129,7 @@ export async function parseCsvText(filename: string, text: string): Promise<Work
     transform: (v) => (v === "" ? null : v),
   });
   const grid = gridFromAoA(parsed.data as unknown[][]);
+  assertGrid(grid, "csv");
   return { filename, sheets: [{ name: filename.replace(/\.[^.]+$/, ""), grid }] };
 }
 

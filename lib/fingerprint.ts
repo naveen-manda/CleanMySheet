@@ -31,3 +31,30 @@ export function recallRecipe(fingerprint: string) {
   const map = readMap();
   return map[fingerprint] ?? null;
 }
+
+export function recallClosestRecipe(currentNames: string[]) {
+  const map = readMap();
+  const current = new Set(currentNames.map((n) => n.trim().toLowerCase()).filter(Boolean));
+  if (!current.size) return null;
+  let best: { name: string; recipe: SavedRecipe; matched: number; total: number } | null = null;
+  for (const entry of Object.values(map)) {
+    const recipeNames = (entry.recipe.headerFingerprint || "")
+      .split("|")
+      .map((n) => n.trim().toLowerCase())
+      .filter(Boolean);
+    if (!recipeNames.length) continue;
+    const matched = recipeNames.filter((n) => current.has(n)).length;
+    if (matched === 0) continue;
+    if (!best || matched > best.matched) {
+      best = { name: entry.name, recipe: entry.recipe, matched, total: recipeNames.length };
+    }
+  }
+  return best;
+}
+
+export function recipeHeaderNames(recipe: SavedRecipe): string[] {
+  return (recipe.headerFingerprint || "")
+    .split("|")
+    .map((n) => n.trim())
+    .filter(Boolean);
+}

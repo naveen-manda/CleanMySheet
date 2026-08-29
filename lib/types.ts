@@ -91,6 +91,11 @@ export type ColumnDetection = {
   samples: string[];
 };
 
+export type ScanBucket = "safe" | "review" | "leave";
+export type ScanConfidence = "high" | "needs_you";
+
+export type DedupKeep = "first" | "last" | "latest";
+
 export type ScanIssue = {
   id: string;
   type: OpType | "mixed";
@@ -98,6 +103,9 @@ export type ScanIssue = {
   columnId?: string;
   count: number;
   label: string;
+  bucket: ScanBucket;
+  confidence: ScanConfidence;
+  examples: string[];
 };
 
 export type ScanResult = {
@@ -107,6 +115,11 @@ export type ScanResult = {
   exactDupeCount: number;
   fuzzyDupeCount: number;
 };
+
+export const INTENT_PACKS = ["crm", "finance", "survey"] as const;
+export type IntentPack = (typeof INTENT_PACKS)[number];
+export const INTENT_OPS = ["dedupe", "fuzzy", "dates", "phones", "names", "emails", "trim"] as const;
+export type IntentOp = (typeof INTENT_OPS)[number];
 
 export type PresetId = string;
 
@@ -142,6 +155,10 @@ export type SavedRecipe = {
   dateFormat: string;
   dedupKeyColumnIds: string[] | null;
   headerFingerprint: string;
+  emptyTokens?: string[];
+  dedupKeep?: DedupKeep;
+  dedupLatestColumnId?: string | null;
+  fuzzyThreshold?: number;
 };
 
 export type PlanId = "free" | "pro";

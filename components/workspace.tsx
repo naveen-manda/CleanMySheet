@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Download,
   Lock,
   LockOpen,
   MoreHorizontal,
+  Redo2,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Undo2,
   X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -37,14 +38,16 @@ import { DataGrid } from "@/components/data-grid";
 import { FileDropzone } from "@/components/file-dropzone";
 import { FuzzySheet } from "@/components/fuzzy-sheet";
 import { CloudRecipes } from "@/components/cloud-recipes";
-import { SiteHeader } from "@/components/site-header";
-import { OP_LABELS, FREE_EXPORT_ROW_CAP, PRO_PRICE_LABEL } from "@/lib/constants";
-import { applyFixWithToast, FixPanel } from "@/components/fix-panel";
 import { AdSlot } from "@/components/ad-slot";
+import { SiteHeader } from "@/components/site-header";
+import { OP_LABELS, FREE_EXPORT_ROW_CAP, PRO_PRICE_LABEL, WORKER_ROW_THRESHOLD } from "@/lib/constants";
+import { ScanPanel } from "@/components/scan-panel";
+import { IssueDrawer } from "@/components/issue-drawer";
+import { applyFixWithToast } from "@/components/fix-panel";
+import { packLabel } from "@/lib/intent";
+import { recipeHeaderNames } from "@/lib/fingerprint";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useSession, type GridView } from "@/lib/store";
-import { pendingPresetIds } from "@/lib/clean/catalog";
-import { recommendPresetIds } from "@/lib/clean/recommend";
 
 export function Workspace() {
   const original = useSession((s) => s.original);
@@ -52,6 +55,7 @@ export function Workspace() {
   const hydrateStrict = useSession((s) => s.hydrateStrict);
   const setUser = useSession((s) => s.setUser);
   const undo = useSession((s) => s.undo);
+  const redo = useSession((s) => s.redo);
   const error = useSession((s) => s.error);
   const [fixesOpen, setFixesOpen] = useState(false);
 
@@ -61,15 +65,31 @@ export function Workspace() {
   }, [hydrateStrict, setUser]);
 
   useEffect(() => {
+    function typingInField(el: EventTarget | null) {
+      if (!(el instanceof HTMLElement)) return false;
+      return Boolean(el.closest("input, textarea, select, [contenteditable='true']"));
+    }
     function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      if (!(e.metaKey || e.ctrlKey) || typingInField(e.target)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && e.shiftKey) {
+        e.preventDefault();
+        void redo();
+        return;
+      }
+      if (key === "z") {
         e.preventDefault();
         void undo();
+        return;
+      }
+      if (key === "y") {
+        e.preventDefault();
+        void redo();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo]);
+  }, [undo, redo]);
 
   useEffect(() => {
     if (error) toast.error(error);
@@ -87,6 +107,7 @@ export function Workspace() {
             </aside>
             <main className="flex min-w-0 flex-1 flex-col">
               <RecallBanner />
+              <PreviewBanner />
               <ViewTabs />
               <DataGrid />
             </main>
@@ -98,7 +119,7 @@ export function Workspace() {
               className="max-h-[min(90dvh,40rem)] gap-0 p-0 lg:hidden"
             >
               <SheetHeader className="border-b">
-                <SheetTitle>Fixes</SheetTitle>
+                <SheetTitle>Scan</SheetTitle>
               </SheetHeader>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <SidebarBody />
@@ -110,15 +131,54 @@ export function Workspace() {
         <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-8 sm:p-6">
           <h1 className="mb-2 text-xl font-semibold tracking-tight">Clean a spreadsheet</h1>
           <p className="mb-6 text-sm text-muted-foreground">
-            Choose a CSV or Excel file. We’ll scan it and suggest fixes — nothing changes until you
-            click Apply. Preview is unlimited; free export is {FREE_EXPORT_ROW_CAP} rows.
+            We scan first. You choose what to fix. Near-duplicates are not auto-deleted. Strict mode
+            is on — nothing is uploaded.
           </p>
           <FileDropzone />
+          <PackChips />
         </div>
       )}
       <FuzzySheet />
+      <IssueDrawer />
       {filename ? <span className="sr-only">{filename}</span> : null}
     </div>
+  );
+}
+
+function PackChips() {
+  const router = useRouter();
+  const setIntent = useSession((s) => s.setIntent);
+  const intentPack = useSession((s) => s.intentPack);
+  return (
+    <div className="mt-4">
+      <p className="mb-2 text-xs text-muted-foreground">Optional pack — sets scan defaults only</p>
+      <div className="flex flex-wrap gap-2">
+        {(["crm", "finance", "survey"] as const).map((pack) => (
+          <Button
+            key={pack}
+            variant={intentPack === pack ? "default" : "outline"}
+            size="sm"
+            className="h-9 sm:h-7"
+            onClick={() => {
+              setIntent(pack, null);
+              router.replace(`/clean?pack=${pack}`);
+            }}
+          >
+            {packLabel(pack)}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PreviewBanner() {
+  const rows = useSession((s) => s.original?.rows.length ?? 0);
+  if (rows < WORKER_ROW_THRESHOLD) return null;
+  return (
+    <p className="border-b px-3 py-2 text-[11px] text-muted-foreground">
+      Large file — preview as you scroll. Apply still runs on all {rows.toLocaleString()} rows.
+    </p>
   );
 }
 
@@ -144,7 +204,9 @@ function Toolbar() {
   const strictMode = useSession((s) => s.strictMode);
   const setStrictMode = useSession((s) => s.setStrictMode);
   const undo = useSession((s) => s.undo);
+  const redo = useSession((s) => s.redo);
   const canUndo = useSession((s) => s.history.length > 0);
+  const canRedo = useSession((s) => s.future.length > 0);
   const processing = useSession((s) => s.processing);
   const stats = useSession((s) => s.stats);
   const changeMap = useSession((s) => s.changeMap);
@@ -192,9 +254,25 @@ function Toolbar() {
           </Label>
           <Switch id="strict" checked={strictMode} onCheckedChange={setStrictMode} size="sm" />
         </div>
-        <Button variant="outline" size="sm" className="h-9 sm:h-7" disabled={!canUndo} onClick={() => void undo()}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-9 sm:h-7"
+          disabled={!canUndo || processing}
+          onClick={() => void undo()}
+        >
           <Undo2 />
           Undo
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-9 sm:h-7"
+          disabled={!canRedo || processing}
+          onClick={() => void redo()}
+        >
+          <Redo2 />
+          Redo
         </Button>
         <input
           ref={recipeInput}
@@ -215,6 +293,9 @@ function Toolbar() {
           <Button variant="outline" size="sm" onClick={() => exportBundle("recipe")}>
             Recipe JSON
           </Button>
+          <Button variant="outline" size="sm" onClick={() => exportBundle("xlsx")}>
+            Excel
+          </Button>
           <Button variant="outline" size="sm" onClick={() => exportBundle("report")}>
             Quality report
           </Button>
@@ -231,6 +312,7 @@ function Toolbar() {
           <DropdownMenuContent align="end" className="min-w-44">
             <DropdownMenuItem onClick={() => recipeInput.current?.click()}>Load recipe</DropdownMenuItem>
             <DropdownMenuItem onClick={() => exportBundle("recipe")}>Recipe JSON</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => exportBundle("xlsx")}>Excel</DropdownMenuItem>
             <DropdownMenuItem onClick={() => exportBundle("report")}>Quality report</DropdownMenuItem>
             {plan !== "pro" && (
               <>
@@ -244,7 +326,7 @@ function Toolbar() {
         </DropdownMenu>
         <Button size="sm" className="hidden h-9 sm:inline-flex sm:h-7" onClick={() => exportBundle("csv")}>
           <Download />
-          {plan === "pro" ? "Download" : `Download (${FREE_EXPORT_ROW_CAP})`}
+          {plan === "pro" ? "CSV" : `CSV (${FREE_EXPORT_ROW_CAP})`}
         </Button>
       </div>
     </div>
@@ -252,48 +334,40 @@ function Toolbar() {
 }
 
 function MobileActionBar({ onOpenFixes }: { onOpenFixes: () => void }) {
-  const scan = useSession((s) => s.scan);
-  const recipe = useSession((s) => s.recipe);
-  const applyRecommended = useSession((s) => s.applyRecommended);
+  const issueSelected = useSession((s) => s.issueSelected);
+  const applySelected = useSession((s) => s.applySelected);
   const processing = useSession((s) => s.processing);
   const exportBundle = useSession((s) => s.exportBundle);
-  const plan = useSession((s) => s.plan);
-  const pending = pendingPresetIds(recipe, recommendPresetIds(scan)).length;
+  const selected = Object.values(issueSelected).filter(Boolean).length;
 
   return (
     <div className="flex shrink-0 items-center gap-2 border-t bg-background px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
       <Button variant="outline" className="h-11 flex-1" onClick={onOpenFixes}>
         <SlidersHorizontal />
-        Fixes
+        Scan
       </Button>
-      {pending > 0 && (
+      {selected > 0 && (
         <Button
           className="h-11 flex-1"
           disabled={processing}
-          onClick={() =>
-            void applyFixWithToast(
-              applyRecommended,
-              `${pending} suggested fix${pending === 1 ? "" : "es"}`,
-            )
-          }
+          onClick={() => void applyFixWithToast(applySelected, `${selected} selected`)}
         >
-          Apply all
+          Apply {selected}
         </Button>
       )}
       <Button
-        variant={pending > 0 ? "outline" : "default"}
+        variant={selected > 0 ? "outline" : "default"}
         className="h-11 flex-1"
         onClick={() => exportBundle("csv")}
       >
         <Download />
-        {plan === "pro" ? "CSV" : "CSV"}
+        CSV
       </Button>
     </div>
   );
 }
 
 function SidebarBody() {
-  const scan = useSession((s) => s.scan);
   const recipe = useSession((s) => s.recipe);
   const setStepEnabled = useSession((s) => s.setStepEnabled);
   const removeStep = useSession((s) => s.removeStep);
@@ -303,43 +377,11 @@ function SidebarBody() {
   const fuzzyPairs = useSession((s) => s.fuzzyPairs);
   const setFuzzyOpen = useSession((s) => s.setFuzzyOpen);
   const reset = useSession((s) => s.reset);
-  const applyPreset = useSession((s) => s.applyPreset);
-  const processing = useSession((s) => s.processing);
 
   return (
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-4 p-3 pb-6">
-        <section>
-          <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            What we found
-          </h2>
-          {scan?.issues.length ? (
-            <ul className="flex flex-col gap-1.5">
-              {scan.issues.map((issue) => (
-                <li key={issue.id}>
-                  <button
-                    type="button"
-                    disabled={processing || !issue.presetId}
-                    onClick={() =>
-                      issue.presetId
-                        ? void applyFixWithToast(() => applyPreset(issue.presetId!), issue.label)
-                        : undefined
-                    }
-                    className="flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-1 py-1.5 text-left text-sm hover:bg-background disabled:cursor-default md:min-h-0"
-                  >
-                    <span>{issue.label}</span>
-                    <Badge variant="secondary">{issue.count}</Badge>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">No obvious issues.</p>
-          )}
-          <p className="mt-2 text-[11px] text-muted-foreground">Tap a finding to apply that fix.</p>
-        </section>
-        <Separator />
-        <FixPanel />
+        <ScanPanel />
         <Separator />
         <section>
           <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -348,7 +390,7 @@ function SidebarBody() {
           <ul className="flex flex-col gap-2">
             {recipe.length === 0 && (
               <li className="text-sm text-muted-foreground">
-                Nothing applied yet. Use Apply all on suggested fixes, or Add next to a fix.
+                Nothing applied yet. Select safe steps, then Apply.
               </li>
             )}
             {recipe.map((step) => (
@@ -464,20 +506,71 @@ function RecallBanner() {
   const recall = useSession((s) => s.recall);
   const applyRecall = useSession((s) => s.applyRecall);
   const dismissRecall = useSession((s) => s.dismissRecall);
-  if (!recall) return null;
-  return (
-    <div className="flex flex-col gap-2 border-b bg-muted/40 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <p>
-        Same columns as last time — apply <span className="font-medium">{recall.name}</span>?
-      </p>
-      <div className="flex gap-2">
-        <Button size="sm" className="h-9 flex-1 sm:h-7 sm:flex-none" onClick={() => void applyRecall()}>
-          Apply recipe
-        </Button>
-        <Button size="sm" variant="ghost" className="h-9 flex-1 sm:h-7 sm:flex-none" onClick={dismissRecall}>
-          Dismiss
-        </Button>
+  const offer = useSession((s) => s.recipeOffer);
+  const applyOffer = useSession((s) => s.applyRecipeOffer);
+  const dismissOffer = useSession((s) => s.dismissRecipeOffer);
+  const map = useSession((s) => s.recipeColumnMap);
+  const setMap = useSession((s) => s.setRecipeColumnMap);
+  const columns = useSession((s) => s.original?.columns ?? []);
+  if (recall) {
+    return (
+      <div className="flex flex-col gap-2 border-b bg-muted/40 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <p>
+          Same columns as last time — apply <span className="font-medium">{recall.name}</span>?
+        </p>
+        <div className="flex gap-2">
+          <Button size="sm" className="h-9 flex-1 sm:h-7 sm:flex-none" onClick={() => void applyRecall()}>
+            Apply recipe
+          </Button>
+          <Button size="sm" variant="ghost" className="h-9 flex-1 sm:h-7 sm:flex-none" onClick={dismissRecall}>
+            Dismiss
+          </Button>
+        </div>
       </div>
+    );
+  }
+  if (!offer) return null;
+  const names = recipeHeaderNames(offer.recipe);
+  const partial = offer.matched < offer.total;
+  return (
+    <div className="flex flex-col gap-2 border-b bg-muted/40 px-3 py-2 text-sm">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p>
+          Recipe “{offer.name}” · {offer.matched}/{offer.total} columns matched
+          {partial ? " — map skipped headers, then Run. Unmapped columns stay out." : "."}
+        </p>
+        <div className="flex gap-2">
+          <Button size="sm" className="h-9 flex-1 sm:h-7 sm:flex-none" onClick={() => void applyOffer()}>
+            Run
+          </Button>
+          <Button size="sm" variant="ghost" className="h-9 flex-1 sm:h-7 sm:flex-none" onClick={dismissOffer}>
+            Dismiss
+          </Button>
+        </div>
+      </div>
+      {partial ? (
+        <ul className="flex flex-col gap-1.5">
+          {names.map((name) => (
+            <li key={name} className="flex flex-col gap-1 sm:flex-row sm:items-center">
+              <span className="min-w-32 truncate text-xs text-muted-foreground">{name}</span>
+              <select
+                className="h-9 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm sm:h-8"
+                value={map[name] ?? ""}
+                onChange={(e) => setMap({ ...map, [name]: e.target.value })}
+                aria-label={`Map ${name} to a column`}
+              >
+                <option value="">Skip</option>
+                {columns.map((col) => (
+                  <option key={col.id} value={col.name}>
+                    {col.name}
+                  </option>
+                ))}
+              </select>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
+

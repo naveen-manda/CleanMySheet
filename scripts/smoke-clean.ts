@@ -4,6 +4,9 @@ import { appendPreset, recipeFromPresetIds } from "../lib/clean/catalog";
 import { runPipeline } from "../lib/clean/pipeline";
 import { scanGrid } from "../lib/detect/columns";
 import { makeGrid } from "../lib/grid";
+import { defaultIssueSelected } from "../lib/intent";
+import { findExactDupes } from "../lib/clean/dedup";
+import { matchRecipeHeaders } from "../lib/recipe-map";
 
 async function main() {
   const text = readFileSync("public/samples/messy-crm.csv", "utf8");
@@ -39,6 +42,19 @@ async function main() {
   const phoneIssue = scan.issues.find((i) => i.id === "phone");
   if (phoneIssue?.presetId !== "phone-international") {
     throw new Error(`scan should recommend phone-international, got ${phoneIssue?.presetId}`);
+  }
+  const buckets = new Set(scan.issues.map((i) => i.bucket));
+  if (!buckets.has("safe") || !buckets.has("review")) {
+    throw new Error(`expected safe and review buckets, got ${[...buckets].join(",")}`);
+  }
+  for (const issue of scan.issues) {
+    if (!issue.examples) throw new Error(`issue ${issue.id} missing examples`);
+  }
+  const financeSel = defaultIssueSelected(scan.issues, "finance", null);
+  if (financeSel.fuzzy) throw new Error("finance pack must not enable fuzzy");
+  const crmSel = defaultIssueSelected(scan.issues, "crm", null);
+  if (scan.issues.some((i) => i.id === "fuzzy") && !crmSel.fuzzy) {
+    throw new Error("crm pack should pre-check fuzzy review");
   }
 
   const fillGrid = makeGrid(
@@ -217,6 +233,17 @@ async function main() {
   }
 
   console.log("fill-up, interpolate, area code, unpivot, worldwide phones/dates/numbers ok");
+
+  const keepGrid = makeGrid(["k", "n"], [["a", 1], ["a", 2]]);
+  const keepCol = keepGrid.columns[0].id;
+  const dropFirst = findExactDupes(keepGrid, [keepCol], { keep: "last" });
+  if (dropFirst[0] !== keepGrid.rows[0].id) {
+    throw new Error("keep last should drop the first duplicate");
+  }
+  const mapped = matchRecipeHeaders(["Email", "Name"], ["email", "phone"]);
+  if (mapped.matched !== 1 || mapped.total !== 2) {
+    throw new Error(`expected partial recipe map 1/2 got ${mapped.matched}/${mapped.total}`);
+  }
 }
 
 main().catch((e) => {

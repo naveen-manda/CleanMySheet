@@ -8,6 +8,8 @@ import { pageMetadata } from "@/lib/seo/metadata";
 import { articleJsonLd, breadcrumbJsonLd, faqJsonLd } from "@/lib/seo/jsonld";
 import { SITE_NAME } from "@/lib/seo/config";
 import { cn } from "@/lib/utils";
+import { FileDropzone } from "@/components/file-dropzone";
+import { cleanHref, intentBadgeText, intentForSlug } from "@/lib/seo/intent";
 
 export function generateStaticParams() {
   return TOPIC_SLUGS.map((slug) => ({ slug }));
@@ -30,6 +32,9 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
   const topic = getTopic(slug);
   if (!topic) notFound();
+
+  const intent = intentForSlug(slug);
+  const badge = intentBadgeText(intent);
 
   const related = topic.related
     .map((s) => TOPICS.find((t) => t.slug === s))
@@ -68,7 +73,14 @@ export default async function TopicPage({ params }: { params: Promise<{ slug: st
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-balance">{topic.h1}</h1>
         <p className="seo-answer mt-4 text-base leading-relaxed text-pretty">{topic.answer}</p>
-        <Link href="/" className={cn(buttonVariants(), "mt-6 h-11 w-full sm:h-8 sm:w-auto")}>
+        {badge ? <p className="mt-4 text-sm text-muted-foreground">{badge}</p> : null}
+        <div className="mt-6">
+          <FileDropzone pack={intent.pack} op={intent.op} />
+        </div>
+        <Link
+          href={cleanHref(intent)}
+          className={cn(buttonVariants({ variant: "outline" }), "mt-3 h-11 w-full sm:h-8 sm:w-auto")}
+        >
           Open the cleaner
         </Link>
 

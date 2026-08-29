@@ -7,19 +7,28 @@ import { Button } from "@/components/ui/button";
 import { FileDropzone } from "@/components/file-dropzone";
 import { useSession } from "@/lib/store";
 import { FREE_EXPORT_ROW_CAP } from "@/lib/constants";
+import { packLabel } from "@/lib/intent";
+import type { IntentPack } from "@/lib/types";
 
 export function LandingHero() {
   const router = useRouter();
   const loadSample = useSession((s) => s.loadSample);
+  const setIntent = useSession((s) => s.setIntent);
 
   async function trySample() {
+    setIntent("crm", null);
     await loadSample();
     const err = useSession.getState().error;
     if (err) {
       toast.error(err);
       return;
     }
-    router.push("/clean");
+    router.push("/clean?pack=crm");
+  }
+
+  function goPack(pack: IntentPack) {
+    setIntent(pack, null);
+    router.push(`/clean?pack=${pack}`);
   }
 
   return (
@@ -32,18 +41,26 @@ export function LandingHero() {
         Clean messy CSV & Excel files in your browser. Nothing is uploaded.
       </h1>
       <p className="mt-4 max-w-xl text-base text-muted-foreground text-pretty">
-        Remove duplicates, fix dates, split names, format phones & more — privately on your device.
-        We scan first; nothing changes until you click Apply.
+        We scan first. You choose what to fix. Near-duplicates are not auto-deleted.
       </p>
       <div className="mt-8 w-full max-w-xl">
         <FileDropzone />
         <Button variant="outline" className="mt-3 h-11 w-full sm:h-8 sm:w-auto" onClick={() => void trySample()}>
-          Try sample dataset
+          Try sample CRM dataset
         </Button>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        No account · CSV, XLSX, XLS · Free export {FREE_EXPORT_ROW_CAP} rows
+        Strict mode is on — parsing stays on this device. No account · CSV, XLSX, XLS · Free export{" "}
+        {FREE_EXPORT_ROW_CAP} rows
       </p>
+      <p className="mt-4 text-xs text-muted-foreground">Optional pack — sets scan defaults only</p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        {(["crm", "finance", "survey"] as const).map((pack) => (
+          <Button key={pack} variant="outline" size="sm" className="h-9 sm:h-7" onClick={() => goPack(pack)}>
+            {packLabel(pack)}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
