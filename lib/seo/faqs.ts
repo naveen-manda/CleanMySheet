@@ -1,9 +1,11 @@
+import { FREE_EXPORT_ROW_CAP } from "@/lib/constants";
+
 export type FaqItem = { q: string; a: string };
 
 export const FAQS: FaqItem[] = [
   {
     q: "What is the best free way to clean a CSV file online?",
-    a: "Use a client-side cleaner like CleanMySheet: drop the CSV, apply trim/dates/dedup presets, preview the diff, and export. Strict mode keeps the file on your device. Free export is 500 rows.",
+    a: `Use a client-side cleaner like CleanMySheet: drop the CSV, apply trim/dates/dedup presets, preview the diff, and export. Your file stays on your device. Free export is ${FREE_EXPORT_ROW_CAP.toLocaleString("en-US")} rows.`,
   },
   {
     q: "How do I remove duplicate rows in Excel without losing similar contacts?",
@@ -47,7 +49,7 @@ export const FAQS: FaqItem[] = [
   },
   {
     q: "How many rows can I export for free?",
-    a: "You can preview the whole file. Free CSV export is capped at 500 rows. Recipe JSON and the quality report are not row-capped.",
+    a: `You can preview the whole file. Free CSV export is capped at ${FREE_EXPORT_ROW_CAP.toLocaleString("en-US")} rows. Recipe JSON and the quality report are not row-capped.`,
   },
   {
     q: "Can I reuse the same cleaning steps next month?",

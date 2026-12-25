@@ -74,10 +74,10 @@ export function FileDropzone({
             : "Drop CSV or Excel here"}
         </p>
         <p className="text-xs text-muted-foreground sm:hidden">
-          Tap to choose a file. Parsing stays on this device.
+          Tap to choose a file. It never leaves your device.
         </p>
         <p className="hidden text-xs text-muted-foreground sm:block">
-          Parsing stays on this device. Optional: drop a .cleanmysheet.json recipe with it.
+          It never leaves your device. Optional: drop a .cleanmysheet.json recipe with it.
         </p>
       </div>
     </div>

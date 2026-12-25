@@ -131,7 +131,7 @@ export default function HomePage() {
           <li>Read the scan for duplicates, dates, phones, empties, and names.</li>
           <li>Apply Recommended or search presets (CRM, finance, survey).</li>
           <li>Preview Original, Cleaned, and Diff. Undo any step.</li>
-          <li>Export CSV (free: 500 rows), a recipe, and a quality report.</li>
+          <li>Export CSV (free: {FREE_EXPORT_ROW_CAP.toLocaleString("en-US")} rows), a recipe, and a quality report.</li>
         </ol>
       </section>
 

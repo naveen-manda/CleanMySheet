@@ -45,13 +45,17 @@ export function LandingHero() {
       </p>
       <div className="mt-8 w-full max-w-xl">
         <FileDropzone />
-        <Button variant="outline" className="mt-3 h-11 w-full sm:h-8 sm:w-auto" onClick={() => void trySample()}>
-          Try sample CRM dataset
+        <Button
+          variant="secondary"
+          className="mt-3 h-11 w-full font-medium sm:h-8 sm:w-auto"
+          onClick={() => void trySample()}
+        >
+          Try the sample dataset — see it cleaned in seconds
         </Button>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        Strict mode is on — parsing stays on this device. No account · CSV, XLSX, XLS · Free export{" "}
-        {FREE_EXPORT_ROW_CAP} rows
+        100% private: your file never leaves this browser. No signup · CSV, XLSX, XLS · Free export
+        up to {FREE_EXPORT_ROW_CAP.toLocaleString("en-US")} rows
       </p>
       <p className="mt-4 text-xs text-muted-foreground">Optional pack — sets scan defaults only</p>
       <div className="mt-2 flex flex-wrap justify-center gap-2">

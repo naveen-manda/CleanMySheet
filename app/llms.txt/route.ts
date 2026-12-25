@@ -1,6 +1,7 @@
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/seo/config";
 import { FAQS } from "@/lib/seo/faqs";
 import { TOPICS } from "@/lib/seo/topics";
+import { FREE_EXPORT_ROW_CAP } from "@/lib/constants";
 
 export function llmsTxt() {
   const links = TOPICS.map((t) => `- [${t.h1}](${SITE_URL}/use/${t.slug}): ${t.description}`).join(
@@ -16,7 +17,7 @@ ${SITE_DESCRIPTION}
 CleanMySheet is a client-side spreadsheet cleaner for CSV, XLS, and XLSX. Parsing and cleaning run in the browser. Strict mode is on by default, so column samples and rows are not sent to a server. Optional LLM column classification is opt-in.
 
 Product facts:
-- Free export cap: 500 rows (full-file preview is unlimited). No account required.
+- Free export cap: ${FREE_EXPORT_ROW_CAP.toLocaleString("en-US")} rows (full-file preview is unlimited). No account required.
 - Pro (~$9/month): waitlist — unlimited export and saved recipes when it launches next week
 - Replayable recipes: .cleanmysheet.json
 - Deterministic operations (trim, dates, phones, emails, name split, exact/fuzzy dedup). Not a chatbot rewrite of rows.

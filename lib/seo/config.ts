@@ -1,8 +1,9 @@
+import { FREE_EXPORT_ROW_CAP } from "@/lib/constants";
+
 export const SITE_URL = "https://cleanmysheet.in";
 export const SITE_NAME = "CleanMySheet";
 export const SITE_TAGLINE = "Clean CSV and Excel files in your browser. Nothing is uploaded.";
-export const SITE_DESCRIPTION =
-  "CleanMySheet is a private spreadsheet cleaner for CSV and Excel. Remove duplicates, standardize dates, split names, format phones and emails, and download a quality report — all in the browser. Free export up to 500 rows.";
+export const SITE_DESCRIPTION = `CleanMySheet is a private spreadsheet cleaner for CSV and Excel. Remove duplicates, standardize dates, split names, format phones and emails, and download a quality report — all in the browser. Free export up to ${FREE_EXPORT_ROW_CAP.toLocaleString("en-US")} rows.`;
 
 export const DEFAULT_KEYWORDS = [
   "clean csv online",

@@ -1,6 +1,6 @@
 import type { OpType, RecipeStep } from "@/lib/types";
 
-export const FREE_EXPORT_ROW_CAP = 500;
+export const FREE_EXPORT_ROW_CAP = 5000;
 export const WORKER_ROW_THRESHOLD = 5000;
 export const FUZZY_SIMILARITY_THRESHOLD = 0.85;
 export const FUZZY_PAIR_CAP = 200;

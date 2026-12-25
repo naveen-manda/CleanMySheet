@@ -1,3 +1,7 @@
+import { FREE_EXPORT_ROW_CAP } from "@/lib/constants";
+
+const FREE_CAP_LABEL = FREE_EXPORT_ROW_CAP.toLocaleString("en-US");
+
 export type SeoTopic = {
   slug: string;
   title: string;
@@ -25,7 +29,7 @@ export const TOPICS: SeoTopic[] = [
       "Read the scan: duplicates, dates, phones, empties",
       "Apply recommended presets or search for a fix",
       "Preview Original, Cleaned, and Diff",
-      "Download CSV (free up to 500 rows) plus a recipe and quality report",
+      `Download CSV (free up to ${FREE_CAP_LABEL} rows) plus a recipe and quality report`,
     ],
     sections: [
       {
@@ -526,7 +530,7 @@ export const TOPICS: SeoTopic[] = [
       "Parse XLS/XLSX in the browser, clean dates and numbers, export CSV. No desktop Excel required.",
     keywords: ["xlsx to csv cleaner", "convert excel to clean csv", "xls cleaner online"],
     answer:
-      "Drop .xls or .xlsx, pick a sheet, run cleaning presets, and download CSV. Excel serial dates and accounting negatives are converted before export. Free export is 500 rows; Pro is unlimited.",
+      `Drop .xls or .xlsx, pick a sheet, run cleaning presets, and download CSV. Excel serial dates and accounting negatives are converted before export. Free export is ${FREE_CAP_LABEL} rows; Pro is unlimited.`,
     steps: ["Drop the workbook", "Choose the sheet", "Apply Financial or CRM presets", "Download CSV"],
     sections: [
       {

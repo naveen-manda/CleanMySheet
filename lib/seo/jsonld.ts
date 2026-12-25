@@ -2,6 +2,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/seo/c
 import { FAQS } from "@/lib/seo/faqs";
 import { TOPICS } from "@/lib/seo/topics";
 import type { FaqItem } from "@/lib/seo/faqs";
+import { FREE_EXPORT_ROW_CAP } from "@/lib/constants";
 
 export function organizationJsonLd() {
   return {
@@ -50,7 +51,7 @@ export function softwareJsonLd() {
         "@type": "Offer",
         price: "0",
         priceCurrency: "USD",
-        description: "Free: full preview, 500-row CSV export",
+        description: `Free: full preview, ${FREE_EXPORT_ROW_CAP.toLocaleString("en-US")}-row CSV export`,
       },
       {
         "@type": "Offer",

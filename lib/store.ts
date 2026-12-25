@@ -20,6 +20,7 @@ import {
 import { headerFingerprint, recallClosestRecipe, recallRecipe, rememberRecipe, recipeHeaderNames } from "@/lib/fingerprint";
 import { defaultIssueSelected, isIntentOp, isIntentPack } from "@/lib/intent";
 import { defaultColumnMap, matchRecipeHeaders, remapRecipe } from "@/lib/recipe-map";
+import { encodeShareRecipe } from "@/lib/share";
 import type {
   CellChange,
   CellValue,
@@ -99,6 +100,7 @@ type SessionState = {
   issueSelected: Record<string, boolean>;
   issueDrawerId: string | null;
   lastApply: LastApply | null;
+  pendingShareRecipe: string | null;
   recipeOffer: { name: string; recipe: SavedRecipe; matched: number; total: number } | null;
   recipeColumnMap: Record<string, string>;
   dedupKeep: DedupKeep;
@@ -150,6 +152,9 @@ type SessionActions = {
   applyRecall: () => Promise<void>;
   importRecipeText: (text: string) => Promise<void>;
   exportBundle: (kind: "csv" | "xlsx" | "recipe" | "report" | "all") => boolean;
+  setPendingShareRecipe: (text: string | null) => void;
+  consumeShareRecipe: () => Promise<void>;
+  copyShareLink: () => Promise<boolean>;
   reset: () => void;
 };
 
@@ -183,6 +188,7 @@ const initial: SessionState = {
   issueSelected: {},
   issueDrawerId: null,
   lastApply: null,
+  pendingShareRecipe: null,
   recipeOffer: null,
   recipeColumnMap: {},
   dedupKeep: "first",
@@ -746,6 +752,35 @@ export const useSession = create<SessionState & SessionActions>((set, get) => ({
       rememberRecipe(headerFingerprint(s.original.columns.map((c) => c.name)), saved.name, saved);
     }
     return true;
+  },
+
+  setPendingShareRecipe: (text) => set({ pendingShareRecipe: text }),
+
+  consumeShareRecipe: async () => {
+    const s = get();
+    if (!s.pendingShareRecipe || !s.original) return;
+    const text = s.pendingShareRecipe;
+    set({ pendingShareRecipe: null });
+    await get().importRecipeText(text);
+  },
+
+  copyShareLink: async () => {
+    const s = get();
+    if (!s.cleaned || !s.filename || typeof window === "undefined") return false;
+    const saved = currentSavedRecipe(s);
+    const encoded = encodeShareRecipe(saved);
+    if (!encoded) return false;
+    const params = new URLSearchParams();
+    if (s.intentPack) params.set("pack", s.intentPack);
+    if (s.intentOp) params.set("op", s.intentOp);
+    const query = params.toString();
+    const url = `${window.location.origin}/clean${query ? `?${query}` : ""}#r=${encoded}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch {
+      return false;
+    }
   },
 }));
 

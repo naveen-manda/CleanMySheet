@@ -131,8 +131,8 @@ export function Workspace() {
         <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-8 sm:p-6">
           <h1 className="mb-2 text-xl font-semibold tracking-tight">Clean a spreadsheet</h1>
           <p className="mb-6 text-sm text-muted-foreground">
-            We scan first. You choose what to fix. Near-duplicates are not auto-deleted. Strict mode
-            is on — nothing is uploaded.
+            We scan first. You choose what to fix. Near-duplicates are not auto-deleted. Nothing is
+            ever uploaded — it all runs in your browser.
           </p>
           <FileDropzone />
           <PackChips />
@@ -215,6 +215,16 @@ function Toolbar() {
   const plan = useSession((s) => s.plan);
   const recipeInput = useRef<HTMLInputElement>(null);
   const importRecipeText = useSession((s) => s.importRecipeText);
+  const copyShareLink = useSession((s) => s.copyShareLink);
+
+  async function shareLink() {
+    const ok = await copyShareLink();
+    if (ok) {
+      toast.success("Share link copied. Anyone who opens it can drop their file and apply this recipe.");
+    } else {
+      toast.error("Couldn't copy a link — recipe may be too large. Use Recipe JSON instead.");
+    }
+  }
 
   return (
     <div className="flex flex-col gap-2 border-b px-3 py-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -293,6 +303,9 @@ function Toolbar() {
           <Button variant="outline" size="sm" onClick={() => exportBundle("recipe")}>
             Recipe JSON
           </Button>
+          <Button variant="outline" size="sm" onClick={() => void shareLink()}>
+            Copy share link
+          </Button>
           <Button variant="outline" size="sm" onClick={() => exportBundle("xlsx")}>
             Excel
           </Button>
@@ -312,6 +325,7 @@ function Toolbar() {
           <DropdownMenuContent align="end" className="min-w-44">
             <DropdownMenuItem onClick={() => recipeInput.current?.click()}>Load recipe</DropdownMenuItem>
             <DropdownMenuItem onClick={() => exportBundle("recipe")}>Recipe JSON</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void shareLink()}>Copy share link</DropdownMenuItem>
             <DropdownMenuItem onClick={() => exportBundle("xlsx")}>Excel</DropdownMenuItem>
             <DropdownMenuItem onClick={() => exportBundle("report")}>Quality report</DropdownMenuItem>
             {plan !== "pro" && (
